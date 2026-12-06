@@ -1,9 +1,9 @@
-"""Public PyMC 6 + `nutpie` Wiener First-Passage-Time (WienerFPT) API & UQ Cell Compressor.
+"""Public PyMC 6 + `nutpie` Wiener First-Passage-Time (WienerFPT) prototype & UQ Cell Compressor.
 
-Provides a clean, ergonomic drop-in interface for hierarchical Drift Diffusion Modeling
-(DDM / WDM) in modern PyMC 6—bringing zero-allocation Numba Navarro-Fuss log-densities
-with exact analytical gradients (`~8.8 ms` across 67,567 trials) and Colin Kupitz's
-`UQmat`/`UQindex` unique design-cell compression straight into Rust `nutpie` NUTS.
+Provides a summed-likelihood `pm.Potential` prototype for hierarchical Drift Diffusion Modeling
+(DDM / WDM) in PyMC 6—combining a low-allocation fused Numba Navarro-Fuss kernel (avoiding
+trial-by-series intermediate tensors), analytical derivatives of the implemented series, and
+Colin Kupitz's `UQmat`/`UQindex` unique design-cell compression.
 """
 
 from __future__ import annotations
@@ -105,11 +105,16 @@ def add_wiener_fpt_likelihood(
     """
     import pymc as pm
 
-    op = WienerUQLogpOp(
-        rt_obs=design.rt_obs,
-        resp_upper=design.resp_upper,
-        uq_index=design.uq_index,
-        k_small=k_small,
-        k_large=k_large,
+    op = WienerUQLogpOp(k_small=k_small, k_large=k_large)
+    return pm.Potential(
+        name,
+        op(
+            alpha_uq,
+            beta_uq,
+            tau_uq,
+            delta_uq,
+            design.rt_obs,
+            design.resp_upper,
+            design.uq_index,
+        ),
     )
-    return pm.Potential(name, op(alpha_uq, beta_uq, tau_uq, delta_uq))

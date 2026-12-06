@@ -1,8 +1,8 @@
 # Fast Hierarchical Wiener Diffusion Modeling in PyMC 6 + `nutpie`
 
-Modern cognitive science, neuroscience, and human–AI interaction modeling have long lacked a fast, native **Wiener First-Passage-Time (`WienerFPT`)** likelihood for PyMC 5/6 (following the legacy PyMC2/Theano era of `HDDM` and JAGS's `dwiener`).
+Cognitive science, neuroscience, and human–AI interaction modeling benefit from fast, differentiable **Wiener First-Passage-Time (`WienerFPT`)** likelihoods in modern PyMC 6. Alongside existing Python ecosystems such as Brown CCV's [`HSSM`](https://github.com/lnccbrown/HSSM) (which provides analytical Navarro–Fuss likelihoods in PyTensor/JAX and PyMC-compatible `DDM`/`DDM_SDV` distributions), `midas-eval` includes a compact, standalone **low-allocation fused Numba Navarro–Fuss PyTensor `Op`** (`WienerUQLogpOp` and `add_wiener_fpt_likelihood`).
 
-`midas-eval` ships a **zero-allocation fused Numba Navarro–Fuss PyTensor `Op`** (`WienerUQLogpOp` and `add_wiener_fpt_likelihood`) that compiles directly into Rust **`nutpie`** NUTS with **exact analytical partial derivatives**—no C++ compiler required on Windows, macOS, or Linux.
+This prototype attaches a scalar summed log-likelihood via `pm.Potential` (rather than a complete `RandomVariable` / predictive `Distribution` API) and compiles directly into Rust **`nutpie`** NUTS with **analytical derivatives of the implemented Navarro–Fuss series**.
 
 ---
 
@@ -10,18 +10,19 @@ Modern cognitive science, neuroscience, and human–AI interaction modeling have
 
 1. **`UQmat` / `UQindex` Unique Design-Cell Compression (`compress_wiener_design`):**
    Rather than expanding linear predictors across all $N_{\text{total}}$ trials (e.g., `67,567`), `compress_wiener_design` collapses the design table to the `NUQ` unique `(participant, condition, stimulus, ...)` combinations (`2,356` cells — a `28.7×` reduction) and records the exact per-cell minimum RT floor (`min_rt_uq`).
-2. **Zero-Allocation Fused Numba Kernel (`WienerUQLogpOp`):**
-   Standard broadcasted PyTensor series allocate massive `(N_total, K)` intermediate arrays and evaluate *both* the small-time and large-time Navarro & Fuss (2009) expansions on every trial. `WienerUQLogpOp` executes a single scalar Numba loop over all trials, evaluates **only** the active branch (`tt < 0.25` small-time vs. `tt >= 0.25` large-time), and accumulates exact analytical derivatives $(\partial\ell/\partial\alpha, \partial\ell/\partial\beta, \partial\ell/\partial\tau, \partial\ell/\partial\delta)$ directly into length-`NUQ` arrays.
+2. **Low-Allocation Fused Numba Kernel (`WienerUQLogpOp`):**
+   Standard broadcasted PyTensor series allocate large `(N_total, K)` trial-by-series intermediate tensors and evaluate *both* small-time and large-time Navarro & Fuss (2009) expansions on every trial. `WienerUQLogpOp` executes a single scalar Numba loop over all trials, evaluates **only** the active branch (`tt < 0.25` small-time vs. `tt >= 0.25` large-time) in the shifted log domain to prevent float64 tail underflow, and accumulates analytical partial derivatives $(\partial\ell/\partial\alpha, \partial\ell/\partial\beta, \partial\ell/\partial\tau, \partial\ell/\partial\delta)$ into four length-`NUQ` arrays.
 
-### Verified Precision & Speed Benchmarks
-- **Log-density error vs. adaptive scalar Navarro–Fuss:** `3.55e-15` (IEEE-754 float64 machine epsilon)
-- **Analytical gradient error vs. central finite differences:** `1.0e-9` to `2.4e-9` across all four parameters
-- **Wall-clock evaluation time across `67,567` real human trials (logp + all 4 gradients):** **`8.77 ms`**
-- **End-to-end 4-chain NUTS on `67,567` historical human trials (`17` experiments, `291` participants, offline archive):** `819s` (`~9×` faster than 2019 8-core cluster JAGS `7,200s`), `0` divergences (`max R-hat = 1.0784` at `300` draws/chain; for the public reproducible synthetic parameter-recovery benchmark, see [`scripts/run_track_b_wdm_recovery.py`](../scripts/run_track_b_wdm_recovery.py)).
+### Numerical Contract & Tested Benchmarks
+- **Tested Environment:** Windows 11, Python `3.12.0`, PyMC `6.4.0`, PyTensor `3.3.8`, Numba `0.68.0`, `nutpie` `0.16.11` (other OS/compiler configurations have not yet been independently tested).
+- **Numerical Domain & Support Handling:** Requires finite parameters with $\alpha > 10^{-9}$, $10^{-9} < \beta < 1 - 10^{-9}$, decision time $t = RT - \tau > 10^{-12}$, and scaled time $tt = t/\alpha^2 > 10^{-150}$. Any out-of-support or non-finite trial returns `(-inf, zeros)` strictly independent of trial ordering. Both small-time and large-time branches apply exact leading-term log-domain shifting (`k=0` small-time, `k=1` large-time) so valid tails remain finite (e.g., $\alpha=1, \beta=0.5, \tau=0.2, \delta=0, RT=0.20001 \mapsto -12484.3427$).
+- **Interior Accuracy Checks:** On the 8-trial, 2-cell interior test fixture (`tests/test_midas_eval.py`), summed log-density matches adaptive scalar Navarro–Fuss within `1e-12`, and analytical derivatives of the implemented series match central finite differences within `1.0e-9`–`2.4e-9` across all four parameters.
+- **Single-Call Kernel Microbenchmark vs. Full Graph Evaluation:** A single warmed call to `_wiener_uq_logp_and_grads_numba` across `67,567` historical human trials (`2,356` unique cells) runs in **`8.77 ms`** on CPU. Note that in ordinary PyTensor graph execution, requesting both log-likelihood and gradients invokes the likelihood Op and gradient Op separately (two kernel evaluations); end-to-end sampling speed depends on compiler lowering and graph structure.
+- **Offline Historical 17-Experiment Benchmark (Private Archive):** End-to-end 4-chain `nutpie` NUTS on `67,567` historical human trials (`17` experiments, `291` participants) ran in `819s` (`~9×` faster than 2019 8-core cluster JAGS `7,200s`) with `0` divergences (`max R-hat = 1.0784` at `300` draws/chain; for the public reproducible synthetic parameter-recovery benchmark, see [`scripts/run_track_b_wdm_recovery.py`](../scripts/run_track_b_wdm_recovery.py)).
 
 ---
 
-## Minimal 15-Line PyMC 6 + `nutpie` Usage
+## Minimal PyMC 6 + `nutpie` Prototype Usage
 
 ```python
 import pymc as pm

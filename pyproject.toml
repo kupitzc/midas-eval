@@ -30,6 +30,7 @@ bayes = [
   "pymc>=5.16",
   "arviz>=0.19",
   "nutpie>=0.13",
+  "numba>=0.59",
 ]
 dev = [
   "pytest>=8.0",
