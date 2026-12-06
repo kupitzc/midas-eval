@@ -1,0 +1,239 @@
+"""Integrative design matrix construction and pre-fit identifiability auditing.
+
+Generalizes Table 4.1 (experiment-by-feature overlap matrix) from Kupitz (2020)
+to heterogeneous AI agent evaluation logs across models, suites, scaffolds, and tasks.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from midas_eval.schema import validate_agent_trials
+
+
+@dataclass(frozen=True)
+class DesignAudit:
+    """Summary of design coverage, connectedness, censoring, and infrastructure errors."""
+
+    n_trials: int
+    n_models: int
+    n_scaffolds: int
+    n_suites: int
+    n_task_families: int
+    n_tasks: int
+    n_fatal_errors: int
+    n_compute_observed: int
+    n_right_censored: int
+    model_suite_counts: pd.DataFrame
+    model_scaffold_counts: pd.DataFrame
+    model_suite_connected: bool
+    model_scaffold_connected: bool
+    warnings: tuple[str, ...]
+
+    def format_report(self) -> str:
+        lines = [
+            "=== MIDAS-Eval Integrative Design Audit ===",
+            (
+                f"Trials: {self.n_trials:,} | Models: {self.n_models} | Suites: {self.n_suites} | "
+                f"Scaffolds: {self.n_scaffolds} | Task Families: {self.n_task_families} | "
+                f"Tasks: {self.n_tasks}"
+            ),
+            (
+                f"Compute observed: {self.n_compute_observed:,}/{self.n_trials:,} "
+                f"({100.0 * self.n_compute_observed / max(self.n_trials, 1):.1f}%) | "
+                f"Right-censored: {self.n_right_censored:,} | "
+                f"Fatal errors flagged: {self.n_fatal_errors:,}"
+            ),
+            (
+                f"Bipartite graph connected — model x suite: {self.model_suite_connected} | "
+                f"model x scaffold: {self.model_scaffold_connected}"
+            ),
+        ]
+        if self.warnings:
+            lines.append("Identifiability / Data Warnings:")
+            for w in self.warnings:
+                lines.append(f"  - {w}")
+        else:
+            lines.append("Identifiability / Data Warnings: None.")
+        return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class IndexedAgentDesign:
+    """Deterministic integer-indexed arrays ready for hierarchical Bayesian modeling."""
+
+    df: pd.DataFrame
+    models: tuple[str, ...]
+    scaffolds: tuple[str, ...]
+    suites: tuple[str, ...]
+    task_families: tuple[str, ...]
+    tasks: tuple[str, ...]
+    model_idx: np.ndarray
+    scaffold_idx: np.ndarray
+    suite_idx: np.ndarray
+    family_idx: np.ndarray
+    task_idx: np.ndarray
+    log2_human_minutes_centered: np.ndarray
+    log2_human_minutes_mean: float
+    y: np.ndarray
+    log_compute: np.ndarray
+    log_compute_cap: np.ndarray
+    has_compute: np.ndarray
+    is_right_censored: np.ndarray
+    audit: DesignAudit
+
+
+def _is_bipartite_connected(count_table: pd.DataFrame) -> bool:
+    """Check whether a row-by-column count matrix forms a single connected component."""
+    if count_table.shape[0] <= 1 or count_table.shape[1] <= 1:
+        return True
+
+    adj: dict[tuple[str, int], list[tuple[str, int]]] = {}
+    nonzero_nodes: set[tuple[str, int]] = set()
+    values = count_table.to_numpy()
+    for r in range(values.shape[0]):
+        for c in range(values.shape[1]):
+            if values[r, c] > 0:
+                u = ("r", r)
+                v = ("c", c)
+                nonzero_nodes.add(u)
+                nonzero_nodes.add(v)
+                adj.setdefault(u, []).append(v)
+                adj.setdefault(v, []).append(u)
+
+    if not nonzero_nodes:
+        return False
+
+    start = next(iter(nonzero_nodes))
+    visited = {start}
+    queue = deque([start])
+    while queue:
+        node = queue.popleft()
+        for nbr in adj.get(node, ()):
+            if nbr not in visited:
+                visited.add(nbr)
+                queue.append(nbr)
+
+    return len(visited) == len(nonzero_nodes)
+
+
+def audit_design_overlap(df: pd.DataFrame) -> DesignAudit:
+    """Audit trial-level design overlap, bipartite connectedness, and data hygiene."""
+    clean = validate_agent_trials(df, drop_fatal_errors=False)
+
+    model_suite = pd.crosstab(clean["model"], clean["suite"])
+    model_scaffold = pd.crosstab(clean["model"], clean["scaffold"])
+
+    ms_conn = _is_bipartite_connected(model_suite)
+    msc_conn = _is_bipartite_connected(model_scaffold)
+
+    has_compute = clean["compute_value"].notna() & (clean["compute_value"] > 0)
+    n_fatal = int(clean["fatal_error_from"].notna().sum())
+    n_cens = int((has_compute & clean["is_right_censored"]).sum())
+
+    warnings: list[str] = []
+    if not ms_conn:
+        warnings.append(
+            "Model-by-suite bipartite graph is DISCONNECTED: some model and suite offsets are "
+            "not jointly identified by data alone (prior-dependent split)."
+        )
+    if not msc_conn:
+        warnings.append(
+            "Model-by-scaffold bipartite graph is DISCONNECTED: some scaffold effects are "
+            "confounded with specific models."
+        )
+    if n_fatal > 0:
+        warnings.append(
+            f"{n_fatal} trials have non-null `fatal_error_from`; audit or exclude before "
+            "interpreting capability estimates."
+        )
+    if int(has_compute.sum()) == 0:
+        warnings.append("No positive compute values observed; only the accuracy submodel is active.")
+
+    return DesignAudit(
+        n_trials=len(clean),
+        n_models=int(clean["model"].nunique()),
+        n_scaffolds=int(clean["scaffold"].nunique()),
+        n_suites=int(clean["suite"].nunique()),
+        n_task_families=int(clean["task_family"].nunique()),
+        n_tasks=int(clean["task_id"].nunique()),
+        n_fatal_errors=n_fatal,
+        n_compute_observed=int(has_compute.sum()),
+        n_right_censored=n_cens,
+        model_suite_counts=model_suite,
+        model_scaffold_counts=model_scaffold,
+        model_suite_connected=ms_conn,
+        model_scaffold_connected=msc_conn,
+        warnings=tuple(warnings),
+    )
+
+
+def build_agent_design(
+    df: pd.DataFrame,
+    *,
+    drop_fatal_errors: bool = True,
+) -> IndexedAgentDesign:
+    """Build deterministic integer indices and centered covariates for Track A MIDAS."""
+    raw_audit = audit_design_overlap(df)
+    clean = validate_agent_trials(df, drop_fatal_errors=drop_fatal_errors)
+    if len(clean) == 0:
+        raise ValueError("Zero trials remaining after filtering.")
+
+    final_audit = audit_design_overlap(clean) if drop_fatal_errors and raw_audit.n_fatal_errors > 0 else raw_audit
+
+    models = tuple(sorted(clean["model"].unique().tolist()))
+    scaffolds = tuple(sorted(clean["scaffold"].unique().tolist()))
+    suites = tuple(sorted(clean["suite"].unique().tolist()))
+    task_families = tuple(sorted(clean["task_family"].unique().tolist()))
+    tasks = tuple(sorted(clean["task_id"].unique().tolist()))
+
+    model_map = {k: i for i, k in enumerate(models)}
+    scaffold_map = {k: i for i, k in enumerate(scaffolds)}
+    suite_map = {k: i for i, k in enumerate(suites)}
+    family_map = {k: i for i, k in enumerate(task_families)}
+    task_map = {k: i for i, k in enumerate(tasks)}
+
+    # Center log2(human_minutes) on unique tasks so repeated trials don't skew the horizon anchor.
+    unique_task_minutes = clean.groupby("task_id", sort=True)["human_minutes"].first()
+    log2_mean = float(np.log2(unique_task_minutes.to_numpy(dtype=float)).mean())
+    log2_centered = np.log2(clean["human_minutes"].to_numpy(dtype=float)) - log2_mean
+
+    compute_raw = clean["compute_value"].to_numpy(dtype=float)
+    cap_raw = clean["compute_cap"].to_numpy(dtype=float)
+    has_compute = np.isfinite(compute_raw) & (compute_raw > 0)
+    is_cens = clean["is_right_censored"].to_numpy(dtype=bool) & has_compute
+
+    log_compute = np.full(len(clean), np.nan, dtype=float)
+    log_compute[has_compute] = np.log(compute_raw[has_compute])
+
+    log_cap = np.full(len(clean), np.inf, dtype=float)
+    valid_cap = is_cens & np.isfinite(cap_raw) & (cap_raw > 0)
+    log_cap[valid_cap] = np.log(cap_raw[valid_cap])
+    # Ensure observed censored value does not numerically exceed its own upper bound.
+    log_compute[valid_cap] = np.minimum(log_compute[valid_cap], log_cap[valid_cap])
+
+    return IndexedAgentDesign(
+        df=clean,
+        models=models,
+        scaffolds=scaffolds,
+        suites=suites,
+        task_families=task_families,
+        tasks=tasks,
+        model_idx=clean["model"].map(model_map).to_numpy(dtype=int),
+        scaffold_idx=clean["scaffold"].map(scaffold_map).to_numpy(dtype=int),
+        suite_idx=clean["suite"].map(suite_map).to_numpy(dtype=int),
+        family_idx=clean["task_family"].map(family_map).to_numpy(dtype=int),
+        task_idx=clean["task_id"].map(task_map).to_numpy(dtype=int),
+        log2_human_minutes_centered=log2_centered,
+        log2_human_minutes_mean=log2_mean,
+        y=clean["score_binarized"].to_numpy(dtype=int),
+        log_compute=log_compute,
+        log_compute_cap=log_cap,
+        has_compute=has_compute,
+        is_right_censored=is_cens,
+        audit=final_audit,
+    )

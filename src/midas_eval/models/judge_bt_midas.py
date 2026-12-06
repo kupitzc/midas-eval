@@ -1,0 +1,214 @@
+"""Bomb #4: Hierarchical Bradley-Terry MIDAS for Pairwise Preference & Judge Bias Decomposition.
+
+Applies Colin Kupitz's sign-selective vs. additive bias architecture (`midas_v1_model.txt`
+line 86) to pairwise human and LLM-as-a-Judge battle logs (e.g., Chatbot Arena 55k and
+MT-Bench Human vs. GPT-4-Judge):
+
+    logit P(A > B | j, q) = (theta_A - theta_B)
+                          + beta_pos[j]                              # Position bias (A vs B)
+                          + beta_len[j] * log((len_A + 1)/(len_B + 1))  # Verbosity bias
+                          + beta_fmt[j] * (fmt_A - fmt_B)            # Markdown formatting bias
+                          + beta_self[j] * I_self(j, A, B)           # Judge self-preference (+1 if j==A, -1 if j==B)
+                          + u_judge_model[j, A] - u_judge_model[j, B]
+
+Translates latent Bradley-Terry skill `theta` directly onto the standard Chatbot Arena Elo
+scale (`Elo = 1000 + (400 / ln(10)) * theta`), enabling apples-to-apples comparison between
+raw confounded Elo and style-debiased MIDAS Elo!
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+ELO_SCALE = 400.0 / np.log(10.0)  # ~173.7178 Elo points per 1.0 logit unit
+
+_MD_HEADER_RE = re.compile(r"(?m)^#{1,6}\s")
+_MD_BULLET_RE = re.compile(r"(?m)^\s*(?:[-*+]|\d+\.)\s")
+_MD_BOLD_RE = re.compile(r"\*\*[^*]+\*\*")
+_MD_CODE_RE = re.compile(r"```")
+
+
+def extract_style_features(text: str) -> tuple[int, float]:
+    """Compute character length and a compact markdown-formatting score for one response."""
+    if not isinstance(text, str) or not text:
+        return 0, 0.0
+    n_chars = len(text)
+    n_headers = len(_MD_HEADER_RE.findall(text))
+    n_bullets = len(_MD_BULLET_RE.findall(text))
+    n_bold = len(_MD_BOLD_RE.findall(text))
+    n_code = len(_MD_CODE_RE.findall(text)) // 2
+    # Log-compressed markdown intensity (prevents single massive list from dominating)
+    fmt_score = float(np.log1p(n_headers + n_bullets + n_bold + 2 * n_code))
+    return n_chars, fmt_score
+
+
+@dataclass(frozen=True)
+class IndexedPairwiseDesign:
+    """Indexed pairwise battle arrays for Hierarchical Bradley-Terry MIDAS."""
+
+    df: pd.DataFrame
+    models: tuple[str, ...]
+    judges: tuple[str, ...]
+    model_a_idx: np.ndarray
+    model_b_idx: np.ndarray
+    judge_idx: np.ndarray
+    y_a_wins: np.ndarray
+    delta_log_len: np.ndarray
+    delta_fmt: np.ndarray
+    self_pref_sign: np.ndarray  # +1 if judge==model_a, -1 if judge==model_b, 0 otherwise
+
+
+def build_pairwise_design(
+    df: pd.DataFrame,
+    *,
+    judge_col: str = "judge_group",
+    self_pref_map: dict[str, set[str]] | None = None,
+) -> IndexedPairwiseDesign:
+    """Standardize decisive pairwise battles (A wins vs B wins) into indexed arrays."""
+    required = {"model_a", "model_b", "y_a_wins", "len_a", "len_b", "fmt_a", "fmt_b"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"Pairwise DataFrame missing columns: {sorted(missing)}")
+
+    work = df.copy().reset_index(drop=True)
+    if judge_col not in work.columns:
+        work[judge_col] = "human"
+
+    models = tuple(sorted(set(work["model_a"].astype(str)) | set(work["model_b"].astype(str))))
+    judges = tuple(sorted(work[judge_col].astype(str).unique().tolist()))
+    m_map = {k: i for i, k in enumerate(models)}
+    j_map = {k: i for i, k in enumerate(judges)}
+
+    len_a = np.maximum(work["len_a"].to_numpy(dtype=np.float64), 1.0)
+    len_b = np.maximum(work["len_b"].to_numpy(dtype=np.float64), 1.0)
+    delta_log_len = np.log(len_a) - np.log(len_b)
+    delta_fmt = work["fmt_a"].to_numpy(dtype=np.float64) - work["fmt_b"].to_numpy(dtype=np.float64)
+
+    self_sign = np.zeros(len(work), dtype=np.float64)
+    if self_pref_map:
+        for i, row in enumerate(work.itertuples(index=False)):
+            j_name = str(getattr(row, judge_col))
+            favs = self_pref_map.get(j_name)
+            if favs:
+                a_match = str(row.model_a) in favs
+                b_match = str(row.model_b) in favs
+                if a_match and not b_match:
+                    self_sign[i] = 1.0
+                elif b_match and not a_match:
+                    self_sign[i] = -1.0
+
+    return IndexedPairwiseDesign(
+        df=work,
+        models=models,
+        judges=judges,
+        model_a_idx=work["model_a"].astype(str).map(m_map).to_numpy(dtype=int),
+        model_b_idx=work["model_b"].astype(str).map(m_map).to_numpy(dtype=int),
+        judge_idx=work[judge_col].astype(str).map(j_map).to_numpy(dtype=int),
+        y_a_wins=work["y_a_wins"].to_numpy(dtype=int),
+        delta_log_len=delta_log_len,
+        delta_fmt=delta_fmt,
+        self_pref_sign=self_sign,
+    )
+
+
+def build_judge_bt_midas_model(
+    design: IndexedPairwiseDesign,
+    *,
+    include_style_covariates: bool = True,
+    include_position_bias: bool = True,
+    include_self_preference: bool = False,
+    include_judge_temperature: bool = True,
+):
+    """Build PyMC 6 Hierarchical Bradley-Terry MIDAS model (raw or style/judge-debiased)."""
+    import pymc as pm
+    import pytensor.tensor as pt
+
+    n_judges = len(design.judges)
+    coords = {
+        "model": list(design.models),
+        "judge": list(design.judges),
+    }
+
+    with pm.Model(coords=coords) as model:
+        # Zero-sum latent model skill (identifiable anchor: mean Elo = 1000)
+        sigma_theta = pm.HalfNormal("sigma_theta", sigma=1.5)
+        theta_raw = pm.ZeroSumNormal("theta_raw", sigma=1.0, dims="model")
+        theta = pm.Deterministic("theta", theta_raw * sigma_theta, dims="model")
+        pm.Deterministic("elo", 1000.0 + ELO_SCALE * theta, dims="model")
+
+        # Judge-specific inverse-temperature / sharpness scale (kappa = 1 for anchor judge)
+        # Prevents sharper judges on asymmetric A/B slots from leaking into spurious position bias!
+        if include_judge_temperature and n_judges > 1:
+            # Anchor human judge (or last judge alphabetically if 'human' present) to 1.0
+            anchor_idx = design.judges.index("human") if "human" in design.judges else 0
+            log_kappa_free = pm.Normal("log_kappa_free", mu=0.0, sigma=0.7, shape=n_judges - 1)
+            parts = []
+            free_i = 0
+            for j in range(n_judges):
+                if j == anchor_idx:
+                    parts.append(pt.zeros(1))
+                else:
+                    parts.append(log_kappa_free[free_i : free_i + 1])
+                    free_i += 1
+            kappa_judge = pm.Deterministic("kappa_judge", pt.exp(pt.concatenate(parts)), dims="judge")
+            eta = kappa_judge[design.judge_idx] * (theta[design.model_a_idx] - theta[design.model_b_idx])
+        else:
+            eta = theta[design.model_a_idx] - theta[design.model_b_idx]
+
+        if include_position_bias:
+            beta_pos = pm.Normal("beta_pos", mu=0.0, sigma=0.5, dims="judge")
+            eta = eta + beta_pos[design.judge_idx]
+
+        if include_style_covariates:
+            beta_len = pm.Normal("beta_len", mu=0.0, sigma=1.0, dims="judge")
+            beta_fmt = pm.Normal("beta_fmt", mu=0.0, sigma=1.0, dims="judge")
+            eta = eta + beta_len[design.judge_idx] * design.delta_log_len + beta_fmt[design.judge_idx] * design.delta_fmt
+
+        if include_self_preference and np.any(design.self_pref_sign != 0.0):
+            beta_self = pm.Normal("beta_self", mu=0.0, sigma=1.0)
+            eta = eta + beta_self * design.self_pref_sign
+
+        pm.Bernoulli("y_obs", p=pm.math.sigmoid(eta), observed=design.y_a_wins)
+        _ = n_judges
+        _ = pt
+
+    return model
+
+
+def fit_judge_bt_midas(
+    design: IndexedPairwiseDesign,
+    *,
+    include_style_covariates: bool = True,
+    include_position_bias: bool = True,
+    include_self_preference: bool = False,
+    include_judge_temperature: bool = True,
+    draws: int = 600,
+    tune: int = 600,
+    chains: int = 4,
+    random_seed: int = 20261205,
+):
+    """Fit Bradley-Terry MIDAS via Rust `nutpie` NUTS."""
+    import pymc as pm
+
+    model = build_judge_bt_midas_model(
+        design,
+        include_style_covariates=include_style_covariates,
+        include_position_bias=include_position_bias,
+        include_self_preference=include_self_preference,
+        include_judge_temperature=include_judge_temperature,
+    )
+    with model:
+        idata = pm.sample(
+            draws=draws,
+            tune=tune,
+            chains=chains,
+            random_seed=random_seed,
+            nuts_sampler="nutpie",
+            target_accept=0.90,
+            progressbar=False,
+        )
+    return model, idata

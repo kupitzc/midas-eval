@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Downloaded public datasets, local outputs & secrets (NEVER commit!)
+data/raw/
+outputs/
+clients/
+client_data/
+secrets/
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+*.nc
+*.jsonl
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
