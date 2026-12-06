@@ -41,7 +41,7 @@ $$\eta^{\text{acc}}_i = \mu_{\text{acc}} + \theta_{m[i]} - \exp(\lambda_0 + \gam
 
 $$\mu^{\text{tok}}_i = \mu_{\text{tok}} + \psi_{m[i]} + \kappa_{m[i]} h_{j[i]} + \alpha^{\text{tok}}_{e[i]} + u^{\text{tok}}_{f[i]} + v^{\text{tok}}_{j[i]}$$
 
-where $h_j = \log_2(\text{human minutes}_j) - \bar{h}$, model capability and log-token intercepts are coupled through an LKJ Cholesky bivariate prior $(\theta_m, \psi_m) \sim \mathcal{N}_2(\mathbf{0}, \Sigma_{\text{model}})$, binary outcomes use exact sufficient-statistic Binomial aggregation, and right-censored compute trials ($c_i = 1$) contribute the exact normal survival log-likelihood $\log(1 - \Phi((\log C_i - \mu^{\text{tok}}_i)/\sigma_{\text{tok}}))$ via `pm.logccdf`.
+where $`h_j = \log_2(\text{human minutes}_j) - \bar{h}`$, model capability and log-token intercepts are coupled through an LKJ Cholesky bivariate prior $`(\theta_m, \psi_m) \sim \mathcal{N}_2(\mathbf{0}, \Sigma_{\text{model}})`$, binary outcomes use exact sufficient-statistic Binomial aggregation, and right-censored compute trials ($c_i = 1$) contribute the exact normal survival log-likelihood $`\log(1 - \Phi((\log C_i - \mu^{\text{tok}}_i)/\sigma_{\text{tok}}))`$ via `pm.logccdf`.
 
 Critically, because the pre-fit bipartite audit confirmed that `model × scaffold` is disconnected on HCAST/RE-Bench, scaffold main effects are intentionally omitted from the primary model (`include_scaffold_effects=False`) so $\theta_m$ and $\psi_m$ represent the honest, identifiable **agent-system estimand (model + default harness)**.
 

@@ -64,4 +64,4 @@ with pm.Model():
 
 1. **Eliminate ghost parameters:** Never allocate experiment- or group-level random effects for design cells that were never observed in that experiment—audit design overlap first (`midas_eval.design.audit_design_overlap`).
 2. **Center strictly nested random effects:** When participants are nested inside experiments, zero-center participant offsets within each experiment to remove exact collinearity ridges against experiment baselines.
-3. **Use smooth per-cell logistic bounds on $\tau$:** Mapping unconstrained $\eta_\tau \mapsto \tau_{\min} + (0.97 \min_i RT_{\text{cell}} - \tau_{\min})\,\sigma(\eta_\tau)$ eliminates $1/(RT - \tau)^2$ gradient cliffs near the reaction-time floor while preserving zero divergences in NUTS.
+3. **Use smooth per-cell logistic bounds on $\tau$:** Mapping unconstrained $`\eta_\tau \mapsto \tau_{\min} + (0.97 \min_i RT_{\text{cell}} - \tau_{\min})\,\sigma(\eta_\tau)`$ eliminates $1/(RT - \tau)^2$ gradient cliffs near the reaction-time floor while preserving zero divergences in NUTS.

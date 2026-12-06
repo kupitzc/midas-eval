@@ -36,7 +36,7 @@ The primary task-horizon covariate is centered log-base-2 human baseline duratio
 
 $$h_j = \log_2(\text{human minutes}_j) - \bar{h}$$
 
-where $\bar{h}$ is the sample mean of $\log_2(\text{human minutes}_j)$ over unique tasks. Each trial yields:
+where $\bar{h}$ is the sample mean of $`\log_2(\text{human minutes}_j)`$ over unique tasks. Each trial yields:
 
 - Binary task outcome $y_i \in \{0, 1\}$ (`score_binarized`)
 - Positive compute measure $T_i > 0$ (e.g., `tokens_count` or wall-clock `elapsed_seconds`)
@@ -49,7 +49,7 @@ To capture the relationship between agent capability and compute expenditure (se
 
 $$\begin{pmatrix} \theta_m \\ \psi_m \end{pmatrix} \sim \mathcal{N}_2\!\left(\mathbf{0}, \Sigma_{\text{model}}\right), \qquad \Sigma_{\text{model}} = \text{diag}(\sigma_\theta, \sigma_\psi) \, R_{\text{model}} \, \text{diag}(\sigma_\theta, \sigma_\psi)$$
 
-where $R_{\text{model}} \sim \text{LKJ}(\eta = 2)$ captures the cross-model correlation $\rho_{\text{model}}$ between latent capability ($\theta_m$) and baseline log-compute ($\psi_m$). In implementation, non-centered Cholesky parameterization ($\mathbf{z}_m \sim \mathcal{N}_2(\mathbf{0}, I_2)$, $(\theta_m, \psi_m)^\top = L_{\text{model}} \mathbf{z}_m$) is used to prevent funnel geometry during HMC/NUTS sampling.
+where $R_{\text{model}} \sim \text{LKJ}(\eta = 2)$ captures the cross-model correlation $\rho_{\text{model}}$ between latent capability ($\theta_m$) and baseline log-compute ($\psi_m$). In implementation, non-centered Cholesky parameterization ($`\mathbf{z}_m \sim \mathcal{N}_2(\mathbf{0}, I_2)`$, $`(\theta_m, \psi_m)^\top = L_{\text{model}} \mathbf{z}_m`$) is used to prevent funnel geometry during HMC/NUTS sampling.
 
 Task-level difficulty and compute-demand residuals can similarly be modeled either jointly via $\Sigma_{\text{task}}$ or hierarchically nested under task families ($u_f \sim \mathcal{N}(0, \sigma_f^2)$, $v_j \sim \mathcal{N}(0, \sigma_j^2)$).
 
@@ -64,9 +64,9 @@ $$y_i \sim \text{Bernoulli}\!\left(\text{logit}^{-1}(\eta^{\text{acc}}_i)\right)
 Here:
 - $\theta_m$: latent capability of model $m$ at the reference task horizon $\bar{h}$, reference scaffold, and average suite difficulty.
 - $\omega_m = \exp(\lambda_0 + \gamma_m) > 0$: strictly positive horizon-decay slope for model $m$ (how steeply success declines per doubling of human task length). Enforcing positivity ensures monotonic horizon curves and clean posterior transforms.
-- $\beta^{\text{acc}}_s$: scaffold / harness offset (identifiability constraint: $\beta^{\text{acc}}_0 = 0$ for the reference scaffold or zero-sum contrast across scaffolds).
-- $\alpha^{\text{acc}}_e$: benchmark-suite offset beyond `human_minutes` ($\sum_e \alpha^{\text{acc}}_e = 0$ or reference coding).
-- $u^{\text{acc}}_f, v^{\text{acc}}_j$: partially pooled task-family and task-level difficulty residuals (positive $v^{\text{acc}}_j$ indicates an easier-than-expected task given its `human_minutes`).
+- $`\beta^{\text{acc}}_s`$: scaffold / harness offset (identifiability constraint: $`\beta^{\text{acc}}_0 = 0`$ for the reference scaffold or zero-sum contrast across scaffolds).
+- $`\alpha^{\text{acc}}_e`$: benchmark-suite offset beyond `human_minutes` ($`\sum_e \alpha^{\text{acc}}_e = 0`$ or reference coding).
+- $`u^{\text{acc}}_f, v^{\text{acc}}_j`$: partially pooled task-family and task-level difficulty residuals (positive $`v^{\text{acc}}_j`$ indicates an easier-than-expected task given its `human_minutes`).
 
 **Derived Estimand — Posterior 50% Time Horizon:**
 For any target scaffold $s$ and suite $e$ (or marginalized over suites), model $m$'s latent 50% success horizon in minutes is:
@@ -77,7 +77,7 @@ Unlike isolated per-model logistic regressions, $H_{50, m}$ pools item and task-
 
 ### 2.4 Right-Censored Compute Submodel
 
-Observed log-compute $\tilde{t}_i = \log T_i$ is modeled as a right-censored normal variable:
+Observed log-compute $`\tilde{t}_i = \log T_i`$ is modeled as a right-censored normal variable:
 
 $$\mu^{\text{tok}}_i = \mu_{\text{tok}} + \psi_{m[i]} + \kappa_{m[i]} h_{j[i]} + \beta^{\text{tok}}_{s[i]} + \alpha^{\text{tok}}_{e[i]} + u^{\text{tok}}_{f[i]} + v^{\text{tok}}_{j[i]} + \phi_{\text{out}} y_i$$
 
@@ -112,7 +112,7 @@ Direct structural mapping from Kupitz (2020, Ch. 4) to human–AI interaction:
 | $\alpha$ | Boundary separation (caution) | Complacency / lowered caution when AI assistance is present |
 | $\tau$ | Non-decision time | Cognitive & perceptual overhead of reading AI advice / explanations |
 
-Parameter support is enforced via unconstrained link functions: $\alpha = \exp(\eta_\alpha)$, $\beta = \text{logit}^{-1}(\eta_\beta)$, $\tau = \text{logit}^{-1}(\eta_\tau) \cdot \min_i(RT_{p[i]}) \cdot 0.95$ (participant-bounded non-decision time preventing invalid density evaluations during sampling).
+Parameter support is enforced via unconstrained link functions: $\alpha = \exp(\eta_\alpha)$, $\beta = \text{logit}^{-1}(\eta_\beta)$, $`\tau = \text{logit}^{-1}(\eta_\tau) \cdot \min_i(RT_{p[i]}) \cdot 0.95`$ (participant-bounded non-decision time preventing invalid density evaluations during sampling).
 
 ---
 
