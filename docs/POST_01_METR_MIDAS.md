@@ -7,7 +7,7 @@
 
 ## Executive Summary
 
-METR’s time-horizon evaluation framework (*Measuring AI Ability to Complete Long Tasks*; `METR/eval-analysis-public`, `time-horizon-1-1`) is one of the strongest public empirical benchmarks of autonomous AI agents. Its standard analysis summarizes each model with an independent logistic curve over $\log_2(\text{human\_minutes})$, paired with hierarchical bootstrap confidence intervals.
+METR’s time-horizon evaluation framework (*Measuring AI Ability to Complete Long Tasks*; `METR/eval-analysis-public`, `time-horizon-1-1`) is one of the strongest public empirical benchmarks of autonomous AI agents. Its standard analysis summarizes each model with an independent logistic curve over $\log_2(\text{human minutes})$, paired with hierarchical bootstrap confidence intervals.
 
 In this note, I apply **Model-based Integrative Data Analysis (MIDAS)**—a hierarchical Bayesian measurement framework originally developed to pool heterogeneous trial-level behavioral experiments (Kupitz, 2020)—directly to all **23,233 clean AI trials** in METR’s public `runs.jsonl` (`20` frontier AI models across `HCAST`, `RE-Bench`, and `SWAA`; `79` task families; `228` unique tasks). Rather than modeling binary accuracy per model in isolation, Track A MIDAS jointly models **trial-level success** and **right-censored log-token expenditure** within a single non-centered hierarchical model (`4 chains × 1,000 draws` via `nutpie`; $\max \hat{R} = 1.0030$, $\min \text{ESS}_{\text{bulk}} = 1{,}652$, `0` divergences).
 
@@ -41,7 +41,7 @@ $$\eta^{\text{acc}}_i = \mu_{\text{acc}} + \theta_{m[i]} - \exp(\lambda_0 + \gam
 
 $$\mu^{\text{tok}}_i = \mu_{\text{tok}} + \psi_{m[i]} + \kappa_{m[i]} h_{j[i]} + \alpha^{\text{tok}}_{e[i]} + u^{\text{tok}}_{f[i]} + v^{\text{tok}}_{j[i]}$$
 
-where $h_j = \log_2(\text{human\_minutes}_j) - \bar{h}$, model capability and log-token intercepts are coupled through an LKJ Cholesky bivariate prior $(\theta_m, \psi_m) \sim \mathcal{N}_2(\mathbf{0}, \Sigma_{\text{model}})$, binary outcomes use exact sufficient-statistic Binomial aggregation, and right-censored compute trials ($c_i = 1$) contribute the exact normal survival log-likelihood $\log(1 - \Phi((\log C_i - \mu^{\text{tok}}_i)/\sigma_{\text{tok}}))$ via `pm.logccdf`.
+where $h_j = \log_2(\text{human minutes}_j) - \bar{h}$, model capability and log-token intercepts are coupled through an LKJ Cholesky bivariate prior $(\theta_m, \psi_m) \sim \mathcal{N}_2(\mathbf{0}, \Sigma_{\text{model}})$, binary outcomes use exact sufficient-statistic Binomial aggregation, and right-censored compute trials ($c_i = 1$) contribute the exact normal survival log-likelihood $\log(1 - \Phi((\log C_i - \mu^{\text{tok}}_i)/\sigma_{\text{tok}}))$ via `pm.logccdf`.
 
 Critically, because the pre-fit bipartite audit confirmed that `model × scaffold` is disconnected on HCAST/RE-Bench, scaffold main effects are intentionally omitted from the primary model (`include_scaffold_effects=False`) so $\theta_m$ and $\psi_m$ represent the honest, identifiable **agent-system estimand (model + default harness)**.
 

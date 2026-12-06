@@ -34,9 +34,9 @@ Each trial $i \in \{1, \dots, N\}$ is indexed by:
 
 The primary task-horizon covariate is centered log-base-2 human baseline duration:
 
-$$h_j = \log_2(\text{human\_minutes}_j) - \bar{h}$$
+$$h_j = \log_2(\text{human minutes}_j) - \bar{h}$$
 
-where $\bar{h}$ is the sample mean of $\log_2(\text{human\_minutes}_j)$ over unique tasks. Each trial yields:
+where $\bar{h}$ is the sample mean of $\log_2(\text{human minutes}_j)$ over unique tasks. Each trial yields:
 
 - Binary task outcome $y_i \in \{0, 1\}$ (`score_binarized`)
 - Positive compute measure $T_i > 0$ (e.g., `tokens_count` or wall-clock `elapsed_seconds`)
@@ -133,5 +133,5 @@ Every empirical claim produced by `midas-eval` requires:
 
 1. **Parameter recovery:** Fit the exact inference pipeline to simulated data from `midas_eval.simulate` with known ground truth; verify rank correlation, posterior bias, and nominal 90% credible interval coverage.
 2. **MCMC convergence diagnostics:** Report $\hat{R} < 1.01$, bulk and tail ESS, and zero (or explicitly investigated) divergences.
-3. **Conditional posterior predictive checks (PPCs):** Check observed vs. posterior-predicted success rates across binned $\log_2(\text{human\_minutes})$, task-family residuals, and observed vs. predicted compute quantiles and censored tail proportions.
+3. **Conditional posterior predictive checks (PPCs):** Check observed vs. posterior-predicted success rates across binned $\log_2(\text{human minutes})$, task-family residuals, and observed vs. predicted compute quantiles and censored tail proportions.
 4. **Explicit boundary & assumption disclosure:** Distinguish observational covariate adjustments from causal effects, report pairwise posterior ordering probabilities alongside point ranks, state additive model restrictions (e.g., omitted `model × scaffold` interactions), and test both where hierarchical pooling improves prediction (repeated sparse shared-pool splits) and where it fades (unseen task families).
