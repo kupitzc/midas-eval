@@ -2,7 +2,7 @@
 
 **Hierarchical Bayesian Measurement for Sparse Frontier AI Evaluations, Scaffold Contrasts, and Human–AI Decision Systems**
 
-**Author & Webpage:** [kupitzc.github.io](https://kupitzc.github.io/) · [Sample SWE-bench Release-Decision Dossier](https://kupitzc.github.io/sample-dossier.html) · [Research CV (PDF)](https://kupitzc.github.io/assets/Colin_Kupitz_PhD_AI_Eval_Bayesian_CV_2026.pdf) · [UC Irvine Ph.D. Dissertation](https://escholarship.org/uc/item/0zh727fz)
+**Author & Webpage:** [kupitzc.github.io](https://kupitzc.github.io/) · [Playable Demo: Would You Ship It?](https://kupitzc.github.io/would-you-ship-it.html) · [Sample SWE-bench Dossier](https://kupitzc.github.io/sample-dossier.html) · [Research CV (PDF)](https://kupitzc.github.io/assets/Colin_Kupitz_PhD_AI_Eval_Bayesian_CV_2026.pdf) · [UC Irvine Ph.D. Dissertation](https://escholarship.org/uc/item/0zh727fz)
 
 `midas-eval` provides a reproducible **PyMC 6 + Rust `nutpie`** framework for analyzing frontier AI evaluations with sparse task coverage, overlapping scaffolds, right-censored compute limits, and measurement uncertainty—grounded in **Model-based Integrative Data Analysis (MIDAS)** from hierarchical cognitive modeling (Kupitz, 2020, UC Irvine).
 
