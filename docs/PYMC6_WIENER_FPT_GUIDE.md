@@ -17,7 +17,7 @@ Modern cognitive science, neuroscience, and human–AI interaction modeling have
 - **Log-density error vs. adaptive scalar Navarro–Fuss:** `3.55e-15` (IEEE-754 float64 machine epsilon)
 - **Analytical gradient error vs. central finite differences:** `1.0e-9` to `2.4e-9` across all four parameters
 - **Wall-clock evaluation time across `67,567` real human trials (logp + all 4 gradients):** **`8.77 ms`**
-- **End-to-end 4-chain NUTS on `67,567` trials (`17` experiments, `291` participants):** `819s` (`~9×` faster than 2019 8-core cluster JAGS `7,200s`), **`0` divergences** (`scripts/run_2019_cma_midas_nutpie.py`).
+- **End-to-end 4-chain NUTS on `67,567` historical human trials (`17` experiments, `291` participants, offline archive):** `819s` (`~9×` faster than 2019 8-core cluster JAGS `7,200s`), `0` divergences (`max R-hat = 1.0784` at `300` draws/chain; for the public reproducible synthetic parameter-recovery benchmark, see [`scripts/run_track_b_wdm_recovery.py`](../scripts/run_track_b_wdm_recovery.py)).
 
 ---
 
