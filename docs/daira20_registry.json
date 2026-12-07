@@ -1,234 +1,2052 @@
 {
+  "schema_version": "daira20.registry.v1.1",
   "study_id": "DAIRA-20",
-  "title": "Pre-Registered Domain-Agnostic Inference Robustness Audit of midas-eval",
-  "preregistered_date": "2026-12-07",
-  "status": "FROZEN_PRE_FIT",
-  "seeds": [101, 202, 303],
-  "convergence_gate": {
-    "max_rhat": 1.02,
-    "min_ess": 200,
-    "max_divergences": 0
+  "title": "Pre-Registered Domain-Agnostic Inference Robustness Audit of midas-eval (Amendment v1.1)",
+  "original_prereg_commit": "d3508d0914fbe0613fd0ea3a52f12b221dbf9d0f",
+  "original_prereg_date": "2026-12-07",
+  "amendment_version": "1.1",
+  "amendment_date": "2026-12-07",
+  "status": "PROPOSED_AMENDMENT_V1_1_PENDING_SIGNOFF",
+  "split_seeds": [101, 202, 303],
+  "retry_schedule": {
+    "max_attempts": 2,
+    "trigger": "convergence_only_never_score",
+    "convergence_gate": {
+      "max_rhat": 1.02,
+      "min_ess_bulk": 200,
+      "min_ess_tail": 200,
+      "max_divergences": 0
+    },
+    "attempts": [
+      {
+        "attempt": 1,
+        "chains": 4,
+        "tune": 1000,
+        "draws": 1000,
+        "target_accept": 0.9,
+        "sampler_seed": 20261207,
+        "runtime_cap_sec": 600
+      },
+      {
+        "attempt": 2,
+        "chains": 4,
+        "tune": 1500,
+        "draws": 1000,
+        "target_accept": 0.95,
+        "sampler_seed": 20261208,
+        "runtime_cap_sec": 900
+      }
+    ],
+    "total_runtime_cap_sec": 1500,
+    "terminal_statuses": ["CONVERGENCE_FAILED", "RUNTIME_CAPPED"]
+  },
+  "tier2_aggregate_rule": {
+    "roster_ids": ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8", "U9", "U10"],
+    "fixed_denominator": 10,
+    "literal_majority_threshold": 6,
+    "non_eligible_treatment": "retained_in_denominator_not_counted_as_gain",
+    "secondary_report": "eligible_confirmatory_only_rate_reported_separately"
+  },
+  "rubric": {
+    "scorecard_fields": [
+      "execution_status",
+      "vs_summary_band",
+      "vs_domain_band",
+      "diagnostics",
+      "ranking_sensitivity"
+    ],
+    "binary_nll_relative_bands": {
+      "gain_gte": 0.05,
+      "near_tie_abs_lte": 0.02,
+      "loss_lt": -0.05,
+      "intermediate_other": true
+    },
+    "continuous_lpd_rule": "absolute_delta_lpd_nats_per_obs_with_domain_margin"
+  },
+  "readiness_summary": {
+    "ready": 0,
+    "contract_drafted_pending_signoff": 4,
+    "exploratory_pilot_accessed": 4,
+    "blocked": 12
   },
   "domains": [
     {
       "id": "Q1",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 1,
       "field": "Cognitive Psychophysics / Decision Neuroscience",
       "dataset": "Cavanagh et al. (2011) Conflict RT + Choice",
-      "source_url": "https://raw.githubusercontent.com/hddm-devs/hddm/master/hddm/examples/cavanagh_theta_nn.csv",
-      "engines": ["C_wiener_fpt"],
-      "primary_metric": "joint_rt_choice_loglik",
-      "holdout": "5fold_within_subject"
+      "is_synthetic": false,
+      "data_access_status": "accessed_in_wave1_pilot",
+      "readiness_status": "exploratory_pilot_accessed",
+      "blockers": [
+        "Wave 1 real-data pilot already downloaded and fitted (2026-12-07); permanently ineligible as untouched confirmatory domain.",
+        "Continuous joint RT+choice log-predictive-density margin (delta_nats) remains unapproved for confirmatory equivalence/superiority claims."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/hddm-devs/hddm/master/hddm/examples/cavanagh_theta_nn.csv"
+        ],
+        "objects": ["cavanagh_theta_nn.csv"],
+        "version_or_pin": "hddm-devs/hddm@master (downloaded 2026-12-07 in Wave 1 pilot)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["subj_idx"],
+        "observation_population": "3,988 conflict-task trials across 14 Parkinson's patients ON/OFF DBS",
+        "filters": "Exclude rows with missing or non-positive RT (rt <= 0) or missing response."
+      },
+      "outcome": {
+        "name": "joint_rt_and_accuracy",
+        "units": "seconds (rt) and binary accuracy (1=upper/correct, 0=lower/error)",
+        "type": "joint_continuous_binary",
+        "likelihood": "wiener_first_passage_time",
+        "threshold_or_tie_rule": "Accuracy coding: response==1 maps to upper boundary, response==0 maps to lower boundary; no ties.",
+        "denominator_rule": "1 observation per valid trial."
+      },
+      "model": {
+        "engines": ["C_wiener_fpt"],
+        "builder_api": "midas_eval.models.wiener_fpt.add_wiener_fpt_likelihood + midas_eval.models.fast_wiener_op.WienerUQLogpOp",
+        "builder_supported_today": true,
+        "builder_config": {
+          "kernel_path": "fast_wiener_op.WienerUQLogpOp",
+          "use_uq_compression": true,
+          "starting_point_beta": "fixed_0.5_under_accuracy_coding_with_free_beta_sensitivity",
+          "lapse_prob_primary": 0.0,
+          "lapse_prob_sensitivity": 0.02,
+          "lapse_rt_max": 10.0,
+          "dbs_condition_coding": "dbs in {0, 1}, high_conflict = 1[conf == 'HC']"
+        },
+        "required_extension": null,
+        "entities": "subj_idx (14 subjects)",
+        "contexts": "dbs (OFF/ON) x conf (LC/HC)",
+        "items": "none (condition-level design; optional trial-level EEG theta covariate in exploratory variant)",
+        "prediction_time_covariates": ["dbs", "conf"],
+        "transforms": "Exact positive RT in seconds; no outcome rescaling.",
+        "priors": "Weakly informative Normal/HalfNormal on log(alpha), delta, logit-scaled tau bounded below min(rt).",
+        "headline_diagnostics_vars": ["b_a_dbs", "b_a_hc", "b_v_hc", "mu_log_a", "mu_v"]
+      },
+      "estimand": {
+        "primary_estimand": "Condition- and subject-specific joint RT+choice log predictive density and DBS x conflict boundary/drift shifts.",
+        "reference_population": "Within-subject held-out trials across the 14 Cavanagh et al. (2011) patients.",
+        "ranking_semantics": "Not a ranking domain; diagnostic parameter recovery compared against published HDDM direction."
+      },
+      "split": {
+        "split_unit": "trial",
+        "grouping_keys": ["subj_idx", "dbs", "conf"],
+        "strategy": "stratified_5fold_within_subject",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Stratified 5-fold split by (subj_idx, dbs, conf); all subjects observed in train and test.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Not applicable (within-subject split).",
+        "pair_derivation_rule": "Not applicable (trial-level likelihood)."
+      },
+      "baselines": {
+        "summary_baseline": "Condition-pooled independent Gaussian RT density + raw condition accuracy Bernoulli rate.",
+        "domain_baseline": "Unpooled subject x condition LogNormal RT + empirical accuracy (plus published HDDM parameter direction reference).",
+        "smoothing": "Laplace +1/+2 smoothing on empirical accuracy probabilities.",
+        "features": ["subj_idx", "dbs", "conf"],
+        "training_only_tuning": "All means, SDs, and empirical accuracies fit strictly inside training folds.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_joint_rt_choice_lpd",
+        "score_family": "continuous_lpd",
+        "primary_score": "posterior_predictive_mean_lpd_nats_per_trial",
+        "scoring_unit": "trial",
+        "aggregation_rule": "Mean across held-out trials per fold, averaged across 5 folds x 3 split seeds.",
+        "dependence_weighting": "Equal trial weight; cluster bootstrap SE over subjects for uncertainty.",
+        "uncertainty_method": "Paired cluster bootstrap over subjects (95% CI).",
+        "practical_margin": {
+          "type": "absolute_delta_lpd_nats_per_obs",
+          "margin_nats": null,
+          "resolved": false
+        },
+        "secondary_metrics": ["accuracy_brier", "rt_quantile_qq_fit", "mechanistic_parameter_posteriors"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q2",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Educational & Psychological Psychometrics (IRT)",
       "dataset": "Verbal Aggression (lme4::VerbAgg)",
-      "source_url": "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/lme4/VerbAgg.csv",
-      "engines": ["A_agent_midas", "design_audit"],
-      "primary_metric": "heldout_log_loss_20_50_sparse",
-      "holdout": "random_cell_masking_20_50"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/lme4/VerbAgg.csv"
+        ],
+        "objects": ["VerbAgg.csv"],
+        "version_or_pin": "vincentarelbundock/Rdatasets@master (lme4::VerbAgg)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["id", "item"],
+        "observation_population": "7,584 item responses across 316 persons x 24 verbal aggression items.",
+        "filters": "Complete non-missing rows for id, item, btype, situ, mode, and r2."
+      },
+      "outcome": {
+        "name": "r2_binary_endorsement",
+        "units": "binary indicator (0='N', 1='Y' as pre-dichotomized in lme4::VerbAgg r2)",
+        "type": "binary",
+        "likelihood": "bernoulli_or_sufficient_binomial",
+        "threshold_or_tie_rule": "Uses dataset's canonical binary column r2 in {'N','Y'} -> {0,1}; no new threshold invented.",
+        "denominator_rule": "1 response per (person, item) cell."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "design_audit"],
+        "builder_api": "midas_eval.design.build_agent_design + midas_eval.models.agent_midas.build_agent_midas_model",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_compute_submodel": false,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": true,
+          "include_suite_effects": false,
+          "include_task_family_effects": true,
+          "include_task_effects": true,
+          "use_binomial_aggregation": true
+        },
+        "required_extension": null,
+        "entities": "id (316 persons mapped to model)",
+        "contexts": "mode (want vs do mapped to scaffold)",
+        "items": "item (24 items mapped to task; btype x situ mapped to task_family)",
+        "prediction_time_covariates": ["id", "item", "mode", "btype", "situ"],
+        "transforms": "Constant dummy human_minutes=1.0 (zero horizon slope disabled).",
+        "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal priors.",
+        "headline_diagnostics_vars": ["mu_acc", "sigma_theta", "sigma_task_acc", "sigma_fam_acc"]
+      },
+      "estimand": {
+        "primary_estimand": "Held-out response probability P(r2=1 | person, item, mode) under sparse cell observation.",
+        "reference_population": "Masked (person, item) cells across the 316 x 24 VerbAgg matrix.",
+        "ranking_semantics": "Person latent trait rank sensitivity under 20% observed sparsity."
+      },
+      "split": {
+        "split_unit": "person_item_cell",
+        "grouping_keys": ["id", "item"],
+        "strategy": "random_cell_masking_20_observed_primary_50_secondary",
+        "observed_fraction": 0.2,
+        "masked_fraction": 0.8,
+        "cutoff_or_mask_rule": "Primary split: 20% of cells observed (train), 80% masked (test), ensuring >=1 observation per person and item; secondary diagnostic split: 50% observed / 50% masked.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Any unseen person or item receives prior mean 0 with full posterior predictive uncertainty.",
+        "pair_derivation_rule": "Not applicable (cell-level Bernoulli)."
+      },
+      "baselines": {
+        "summary_baseline": "Laplace-smoothed unpooled person endorsement rate clipped to [1e-4, 1-1e-4].",
+        "domain_baseline": "Empirical-Bayes L2-penalized 1PL Rasch / additive person + item logistic regression (training-CV tuned penalty).",
+        "smoothing": "Laplace (+1, +2) for summary baseline; L2 regularization selected by inner 5-fold CV on training cells for domain baseline.",
+        "features": ["id", "item", "mode", "btype", "situ"],
+        "training_only_tuning": "All regularization parameters fit strictly on training cells.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_cell_binary_nll_at_20pct_observed",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "person_item_cell",
+        "aggregation_rule": "Mean binary NLL across masked test cells averaged over 3 split seeds.",
+        "dependence_weighting": "Equal cell weight; paired cluster bootstrap SE over persons.",
+        "uncertainty_method": "Paired cluster bootstrap over persons (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin", "heldout_nll_50pct_observed", "person_rank_spearman"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q3",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Competitive Chess Rating Theory (Elo / Glicko)",
       "dataset": "Lichess Open Games (TidyTuesday 2024-10-01)",
-      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2024/2024-10-01/chess.csv",
-      "engines": ["B_judge_bt_midas"],
-      "primary_metric": "chronological_oos_log_loss",
-      "holdout": "chronological_70_30"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2024/2024-10-01/chess.csv"
+        ],
+        "objects": ["chess.csv"],
+        "version_or_pin": "rfordatascience/tidytuesday@main (2024-10-01)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["game_id"],
+        "observation_population": "Decisive rated Lichess games in chess.csv with valid timestamps and player IDs.",
+        "filters": "Restrict primary binary outcome to decisive games (winner in {'white','black'}); log draw count and draw fraction separately; exclude self-play or missing timestamps."
+      },
+      "outcome": {
+        "name": "white_wins_decisive",
+        "units": "binary indicator (1=white win, 0=black win)",
+        "type": "binary_pairwise",
+        "likelihood": "bernoulli_bradley_terry",
+        "threshold_or_tie_rule": "Draws excluded from primary binary pairwise endpoint and reported in diagnostics; zero silent truncation of ties.",
+        "denominator_rule": "1 outcome per decisive game."
+      },
+      "model": {
+        "engines": ["B_judge_bt_midas"],
+        "builder_api": "midas_eval.models.judge_bt_midas.build_pairwise_design + build_judge_bt_midas_model",
+        "builder_supported_today": true,
+        "builder_config": {
+          "kappa_identifiability": "zero_sum",
+          "model_a": "white_id",
+          "model_b": "black_id",
+          "judge_id": "time_control_bucket (bullet/blitz/rapid/classical derived from increment_code)",
+          "pos_sign": "+1.0 (White first-move advantage)",
+          "len_diff": "0.0 (unused)",
+          "fmt_diff": "0.0 (unused)",
+          "self_pref_sign": "0.0 (unused)"
+        },
+        "required_extension": null,
+        "entities": "player_id (white_id, black_id)",
+        "contexts": "time_control_bucket (mapped to judge_id sharpness kappa)",
+        "items": "none (pairwise games)",
+        "prediction_time_covariates": ["white_id", "black_id", "increment_code"],
+        "transforms": "Time control bucketed strictly from pre-game increment_code; player ratings NOT used by MIDAS (reserved for domain baseline).",
+        "priors": "Default judge_bt_midas priors with zero_sum log_kappa_raw.",
+        "headline_diagnostics_vars": ["sigma_theta", "beta_pos", "kappa_judge"]
+      },
+      "estimand": {
+        "primary_estimand": "Chronological out-of-sample P(White wins | White player, Black player, time control) among decisive games.",
+        "reference_population": "Final 30% of decisive games ordered by start_time.",
+        "ranking_semantics": "Static latent player strength sensitivity vs. pre-game Lichess Glicko-2 rating."
+      },
+      "split": {
+        "split_unit": "game",
+        "grouping_keys": ["game_id"],
+        "strategy": "chronological_70_30",
+        "observed_fraction": 0.7,
+        "masked_fraction": 0.3,
+        "cutoff_or_mask_rule": "Sort decisive games strictly by start_time; earliest 70% train, latest 30% test (no future games in train).",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen players in test receive prior distribution theta ~ Normal(0, sigma_theta^2) integrated via posterior draws.",
+        "pair_derivation_rule": "Each game is already an atomic pair assigned directly to train or test before design construction."
+      },
+      "baselines": {
+        "summary_baseline": "Laplace-smoothed training win rate difference logistic / raw player win-rate heuristic.",
+        "domain_baseline": "Pre-game Lichess Glicko-2 rating difference logistic model: logit(p) = b0 + b1 * (white_rating - black_rating) fit on training games only.",
+        "smoothing": "Laplace (+1, +2) on summary win rates; unpenalized/weak L2 logistic for Glicko-2 baseline.",
+        "features": ["white_rating", "black_rating", "increment_code"],
+        "training_only_tuning": "All logistic coefficients fit strictly on earliest 70% training games.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "chronological_oos_decisive_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "game",
+        "aggregation_rule": "Mean binary NLL over the chronological 30% test set (single chronological split; repeated across 3 sampler/bootstrap seeds for MC/CI stability).",
+        "dependence_weighting": "Equal game weight; paired cluster bootstrap over player pairs/days.",
+        "uncertainty_method": "Paired bootstrap over chronological test games (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin", "seen_both_players_subset_nll", "draw_rate_diagnostic"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q4",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Multi-Surface Professional Tennis Analytics",
       "dataset": "ATP Tour Matches 2022-2024 (Hard / Clay / Grass)",
-      "source_url": "https://github.com/Kadantte/tennis_atp",
-      "engines": ["B_judge_bt_midas", "D_unified_manifold"],
-      "primary_metric": "oos_log_loss_and_grass_zero_shot_mae",
-      "holdout": "chronological_2024_plus_grass_mask"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Existing public unified_manifold.py supports exactly 2 binary contexts (not 3-surface Hard/Clay/Grass opponent pairwise Bradley-Terry).",
+        "Requires separately declared 3-context opponent-pairwise LKJ manifold builder before confirmatory execution."
+      ],
+      "source": {
+        "urls": ["https://github.com/Kadantte/tennis_atp"],
+        "objects": ["atp_matches_2022.csv", "atp_matches_2023.csv", "atp_matches_2024.csv"],
+        "version_or_pin": "Sackmann ATP 2022-2024 archive (unpinned until unblocked)",
+        "access_type": "public_repo_csvs",
+        "verified_accessible": true,
+        "join_keys": ["tourney_id", "match_num", "winner_id", "loser_id"],
+        "observation_population": "Completed ATP main-draw singles matches on Hard, Clay, and Grass (2022-2024).",
+        "filters": "Exclude walkovers ('W/O') and Carpet surface."
+      },
+      "outcome": {
+        "name": "player_a_match_win",
+        "units": "binary indicator (1=randomly oriented player A wins, 0=player B wins)",
+        "type": "binary_pairwise",
+        "likelihood": "bernoulli_multicontext_bt",
+        "threshold_or_tie_rule": "No ties in completed tennis matches; orient (A,B) symmetrically via seeded coin flip.",
+        "denominator_rule": "1 outcome per completed match."
+      },
+      "model": {
+        "engines": ["B_judge_bt_midas", "D_unified_manifold"],
+        "builder_api": "UNIMPLEMENTED_3_CONTEXT_OPPONENT_LKJ_BT",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "3-context (Hard/Clay/Grass) opponent-pairwise LKJ Cholesky Bradley-Terry builder.",
+        "entities": "player_id",
+        "contexts": "surface in {Hard, Clay, Grass} (3 contexts)",
+        "items": "none (pairwise matches)",
+        "prediction_time_covariates": ["surface", "tourney_level", "best_of"],
+        "transforms": "TBD upon builder declaration.",
+        "priors": "LKJ(eta=2.0) over 3x3 surface covariance matrix.",
+        "headline_diagnostics_vars": ["rho_surfaces", "sigma_surfaces"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample 2024 match win probability including zero-shot Grass transfer for masked players.",
+        "reference_population": "2024 ATP matches on Hard, Clay, and Grass.",
+        "ranking_semantics": "Surface-specific latent player skill sensitivity vs. ATP ranking points."
+      },
+      "split": {
+        "split_unit": "match",
+        "grouping_keys": ["tourney_id", "surface"],
+        "strategy": "chronological_2022_2023_train_2024_test_plus_grass_mask",
+        "observed_fraction": null,
+        "masked_fraction": null,
+        "cutoff_or_mask_rule": "Train on 2022-2023 matches (masking all Grass matches for 20% of Grass-active players), evaluate on 2024 matches with zero Grass leakage.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen players draw from prior.",
+        "pair_derivation_rule": "Matches are atomic pairs split at match level before feature computation."
+      },
+      "baselines": {
+        "summary_baseline": "Overall 2022-2023 season W/L % difference logistic.",
+        "domain_baseline": "Surface-specific Elo + pre-match ATP ranking log-ratio logistic baseline.",
+        "smoothing": "Training-only K-factor and L2 tuning.",
+        "features": ["surface", "winner_rank", "loser_rank"],
+        "training_only_tuning": "Fit strictly on 2022-2023 training matches.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "oos_2024_match_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "match",
+        "aggregation_rule": "Mean binary NLL across 2024 test matches.",
+        "dependence_weighting": "Equal match weight; paired bootstrap over tournaments.",
+        "uncertainty_method": "Paired cluster bootstrap over tournaments (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["grass_masked_subset_nll", "brier_score", "ece_10bin"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q5",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Clinical Biostatistics & Hospital Survival Analysis",
       "dataset": "SUPPORT2 Critically Ill Patients (UCI 880)",
-      "source_url": "https://raw.githubusercontent.com/sahirbhatnagar/sail/master/manuscript/raw_data/support2.csv",
-      "engines": ["A_agent_midas_censored"],
-      "primary_metric": "mortality_log_loss_and_censored_time_ll",
-      "holdout": "stratified_5fold"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Existing public agent_midas.py accepts only 1 continuous horizon covariate (not multivariable clinical covariates sps/aps/age/comorbidity).",
+        "Requires Day-3 landmark specification (sps/aps measured on day 3) and coherent joint outcome/survival observation model.",
+        "Continuous censored log-predictive-density margin (delta_nats) is not yet signed off."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/sahirbhatnagar/sail/master/manuscript/raw_data/support2.csv"
+        ],
+        "objects": ["support2.csv"],
+        "version_or_pin": "UCI 880 / SUPPORT2 clinical cohort",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["patient_row_id"],
+        "observation_population": "Day-3 landmark cohort: SUPPORT2 patients surviving at least 3 days (d.time >= 3) with recorded Day-3 aps/sps.",
+        "filters": "Exclude patients dying or censored prior to Day-3 landmark (d.time < 3) to prevent immortal-time bias."
+      },
+      "outcome": {
+        "name": "post_day3_survival_time_and_death_event",
+        "units": "days beyond Day-3 landmark (d.time - 3) and death indicator (death in {0, 1})",
+        "type": "right_censored_duration",
+        "likelihood": "right_censored_lognormal_or_aft",
+        "threshold_or_tie_rule": "Exact right-censoring via log-CCDF when death==0; no imputation of censored survival times.",
+        "denominator_rule": "1 survival record per eligible landmark patient."
+      },
+      "model": {
+        "engines": ["A_agent_midas_censored"],
+        "builder_api": "UNIMPLEMENTED_MULTIVARIABLE_CENSORED_AFT_IN_AGENT_MIDAS",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Multivariable clinical covariate design matrix (sps, aps, age, num.co, dzgroup) in censored survival submodel.",
+        "entities": "dzgroup / dzclass (disease cohorts)",
+        "contexts": "sex / hospital stratum (if available)",
+        "items": "none",
+        "prediction_time_covariates": ["dzgroup", "sps", "aps", "age", "num.co"],
+        "transforms": "Standardize continuous physiological covariates inside training folds; log(d.time - 3 + 0.5).",
+        "priors": "Weakly informative hierarchical Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["mu_log_time", "sigma_dzgroup", "beta_sps"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample censored survival log predictive density beyond Day-3 landmark.",
+        "reference_population": "Critically ill hospitalized SUPPORT2 patients alive at Day 3.",
+        "ranking_semantics": "Disease-class severity-adjusted survival ranking sensitivity."
+      },
+      "split": {
+        "split_unit": "patient",
+        "grouping_keys": ["dzgroup", "death"],
+        "strategy": "stratified_5fold",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "5-fold patient split stratified by (dzgroup, death).",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Not applicable (stratified across dzgroup).",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Uncensored per-disease-class LogNormal fitted naively on observed deaths only (dropping censored patients).",
+        "domain_baseline": "Penalized Cox Proportional Hazards / Weibull AFT with (dzgroup, sps, aps, age, num.co).",
+        "smoothing": "Inner-CV L2 penalty for domain baseline.",
+        "features": ["dzgroup", "sps", "aps", "age", "num.co"],
+        "training_only_tuning": "Imputation and scaling fit strictly inside training folds.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_censored_survival_lpd",
+        "score_family": "censored_lpd",
+        "primary_score": "posterior_predictive_mean_censored_lpd_nats_per_patient",
+        "scoring_unit": "patient",
+        "aggregation_rule": "Mean censored log predictive density across 5 folds x 3 seeds.",
+        "dependence_weighting": "Equal patient weight.",
+        "uncertainty_method": "Paired bootstrap over patients (95% CI).",
+        "practical_margin": {
+          "type": "absolute_delta_lpd_nats_per_obs",
+          "margin_nats": null,
+          "resolved": false
+        },
+        "secondary_metrics": ["harrell_c_index", "180day_mortality_brier", "ece_10bin"]
+      },
+      "survival": {
+        "applicable": true,
+        "event": "all_cause_death (death == 1)",
+        "time_origin": "Day-3 hospital landmark (study entry + 3 days)",
+        "observed_followup": "d.time - 3 days",
+        "administrative_censoring_rule": "Patients with death == 0 right-censored at last recorded follow-up d.time.",
+        "competing_outcomes": "None (all-cause mortality absorbs hospital discharge)."
+      }
     },
     {
       "id": "Q6",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Evidence-Based Medicine — Network Meta-Analysis",
       "dataset": "Cipriani et al. (2018, Lancet) 21-Antidepressant NMA",
-      "source_url": "https://data.mendeley.com/datasets/83rthbp8ys/2",
-      "engines": ["A_agent_midas", "design_audit"],
-      "primary_metric": "arm_oos_log_loss_and_nma_rank_corr",
-      "holdout": "5fold_arm_holdout"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
+      "source": {
+        "urls": ["https://data.mendeley.com/datasets/83rthbp8ys/2"],
+        "objects": ["GRISELDA_dataset (Cipriani 2018 Mendeley v2 primary response arm table)"],
+        "version_or_pin": "DOI 10.17632/83rthbp8ys.2 (version 2)",
+        "access_type": "public_open_repository",
+        "verified_accessible": true,
+        "join_keys": ["StudyID", "Drug"],
+        "observation_population": "Randomized trial arms with non-missing responders (r) and randomized sample size (n > 0) across the 21 antidepressants + placebo.",
+        "filters": "Exclude arms missing responder count or sample size (n <= 0) or with r > n; run design.py connectedness audit on Drug x StudyID."
+      },
+      "outcome": {
+        "name": "acute_treatment_response_binomial",
+        "units": "binomial responder count r out of n randomized patients per trial arm",
+        "type": "binary",
+        "likelihood": "sufficient_binomial",
+        "threshold_or_tie_rule": "Uses published acute-response definition from Cipriani et al. (2018); expanded to binary patient trials and collapsed via use_binomial_aggregation=True.",
+        "denominator_rule": "Exact per-arm patient denominator n preserved (never unit-weighted arm averages)."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "design_audit"],
+        "builder_api": "midas_eval.design.build_agent_design + midas_eval.models.agent_midas.build_agent_midas_model",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_compute_submodel": false,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": false,
+          "include_suite_effects": false,
+          "include_task_family_effects": false,
+          "include_task_effects": true,
+          "use_binomial_aggregation": true
+        },
+        "required_extension": null,
+        "entities": "Drug (21 antidepressants + placebo mapped to model)",
+        "contexts": "single context ('rct')",
+        "items": "StudyID (RCT baseline intercept mapped to task)",
+        "prediction_time_covariates": ["Drug", "StudyID"],
+        "transforms": "Arm counts (r, n) expanded cleanly to binary rows then aggregated exactly by use_binomial_aggregation=True.",
+        "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal priors on drug log-odds and study baseline intercepts.",
+        "headline_diagnostics_vars": ["mu_acc", "theta", "sigma_theta", "sigma_task_acc"]
+      },
+      "estimand": {
+        "primary_estimand": "Arm-completion predictive probability P(response | Drug, StudyID) for a held-out arm within an observed multi-arm trial (explicitly distinct from unseen-trial baseline prediction).",
+        "reference_population": "Held-out trial arms from trials with >=2 arms (so StudyID retains >=1 training arm).",
+        "ranking_semantics": "Drug log-odds ranking sensitivity compared against published Cipriani et al. (2018) random-effects NMA odds ratios."
+      },
+      "split": {
+        "split_unit": "trial_arm",
+        "grouping_keys": ["StudyID", "Drug"],
+        "strategy": "5fold_within_trial_arm_completion",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Assign at most 1 arm per trial to test in each fold (5-fold arm-completion holdout) so every test arm's StudyID and Drug appear in train.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen StudyIDs are excluded from arm-completion test folds and analyzed only as a separate unseen-trial sensitivity diagnostic.",
+        "pair_derivation_rule": "Not applicable (arm-level binomial likelihood)."
+      },
+      "baselines": {
+        "summary_baseline": "Raw pooled response rate per drug across training arms (ignoring trial baseline heterogeneity).",
+        "domain_baseline": "Frequentist/Empirical-Bayes contrast-based additive Drug + StudyID logistic NMA baseline fit on training arms.",
+        "smoothing": "Laplace (+1, +2) on summary drug rate; weak ridge (1e-3) on baseline NMA if separation occurs.",
+        "features": ["Drug", "StudyID"],
+        "training_only_tuning": "All parameters estimated strictly on training arms.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_patient_weighted_arm_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll_per_patient",
+        "scoring_unit": "patient_within_heldout_arm",
+        "aggregation_rule": "Total held-out binomial negative log-likelihood divided by total held-out patients sum(n_arm), averaged across 5 folds x 3 seeds.",
+        "dependence_weighting": "Patient-weighted (exact binomial denominator); paired cluster bootstrap SE over StudyID.",
+        "uncertainty_method": "Paired cluster bootstrap over trials (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["spearman_vs_cipriani2018_or", "brier_score", "design_connectedness_components"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q7",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
-      "field": "Industrial Reliability & Predictive Maintenance",
-      "dataset": "UCI AI4I 2020 Predictive Maintenance",
-      "source_url": "https://archive.ics.uci.edu/ml/machine-learning-databases/00601/ai4i2020.csv",
-      "engines": ["A_agent_midas"],
-      "primary_metric": "oos_log_loss_brier_ece",
-      "holdout": "stratified_5fold"
+      "field": "Industrial Reliability & Predictive Maintenance (Synthetic Benchmark)",
+      "dataset": "UCI AI4I 2020 Synthetic Predictive Maintenance",
+      "is_synthetic": true,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Dataset is explicitly synthetic (Matzka 2020 milling simulation), not real industrial telemetry.",
+        "Existing public agent_midas.py supports only 1 continuous covariate (cannot ingest air/process temp, rotational speed, torque, and tool wear jointly without a declared multivariable extension)."
+      ],
+      "source": {
+        "urls": [
+          "https://archive.ics.uci.edu/ml/machine-learning-databases/00601/ai4i2020.csv"
+        ],
+        "objects": ["ai4i2020.csv"],
+        "version_or_pin": "UCI ML Repo 00601 (Matzka 2020 synthetic benchmark)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["UDI"],
+        "observation_population": "10,000 synthetic milling cycles across quality tiers L/M/H.",
+        "filters": "Exclude failure-mode subtype columns (TWF/HDF/PWF/OSF/RNF) from features to prevent target leakage."
+      },
+      "outcome": {
+        "name": "machine_failure",
+        "units": "binary indicator (0/1)",
+        "type": "binary",
+        "likelihood": "bernoulli",
+        "threshold_or_tie_rule": "Exact binary Machine failure column.",
+        "denominator_rule": "1 cycle per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas"],
+        "builder_api": "UNIMPLEMENTED_MULTIVARIABLE_COVARIATE_AGENT_MIDAS",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Multivariable standardized sensor covariate linear predictor in agent_midas.",
+        "entities": "Type (L/M/H quality tier)",
+        "contexts": "none",
+        "items": "none",
+        "prediction_time_covariates": ["Air temperature [K]", "Process temperature [K]", "Rotational speed [rpm]", "Torque [Nm]", "Tool wear [min]"],
+        "transforms": "Standardize numeric features inside training folds.",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["mu_acc", "beta_sensors"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample failure probability P(failure=1 | Type, sensors) on synthetic benchmark.",
+        "reference_population": "UCI AI4I 2020 synthetic cycles.",
+        "ranking_semantics": "Not a ranking domain (probability calibration benchmark)."
+      },
+      "split": {
+        "split_unit": "cycle",
+        "grouping_keys": ["Type", "Machine failure"],
+        "strategy": "stratified_5fold",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Stratified 5-fold CV by (Type, Machine failure).",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Not applicable.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Raw failure rate by quality tier (L/M/H).",
+        "domain_baseline": "L2 logistic regression and calibrated HistGBDT on standardized sensors.",
+        "smoothing": "Training-only inner-CV tuning.",
+        "features": ["Type", "Air temperature [K]", "Process temperature [K]", "Rotational speed [rpm]", "Torque [Nm]", "Tool wear [min]"],
+        "training_only_tuning": "All scalers and hyperparameters tuned inside training folds.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_failure_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "cycle",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
+        "dependence_weighting": "Equal cycle weight.",
+        "uncertainty_method": "Paired bootstrap over test cycles (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q8",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Meteorology & Multi-Station Probabilistic Verification",
       "dataset": "Australian Rain Verification (49 Weather Stations)",
-      "source_url": "https://raw.githubusercontent.com/tjkyner/australian-rain-prediction/main/weatherAUS.csv",
-      "engines": ["A_agent_midas"],
-      "primary_metric": "chronological_brier_log_loss_ece",
-      "holdout": "chronological_last_20pct"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Existing public agent_midas.py does not support multivariable meteorological covariates (humidity, pressure, sunshine, wind) or missing-covariate indicators.",
+        "Requires declared multivariable hierarchical logistic builder before confirmatory execution."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/tjkyner/australian-rain-prediction/main/weatherAUS.csv"
+        ],
+        "objects": ["weatherAUS.csv"],
+        "version_or_pin": "Australian Bureau of Meteorology mirror (tjkyner/australian-rain-prediction)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["Date", "Location"],
+        "observation_population": "Daily station observations with non-missing RainTomorrow across 49 stations.",
+        "filters": "Drop rows missing RainTomorrow; impute meteorological covariates strictly from training statistics with explicit missingness indicators."
+      },
+      "outcome": {
+        "name": "rain_tomorrow",
+        "units": "binary indicator (1='Yes', 0='No')",
+        "type": "binary",
+        "likelihood": "bernoulli",
+        "threshold_or_tie_rule": "Exact RainTomorrow binary label (>= 1mm precipitation).",
+        "denominator_rule": "1 station-day per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas"],
+        "builder_api": "UNIMPLEMENTED_MULTIVARIABLE_STATION_LOGISTIC_MIDAS",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Multivariable covariate design matrix + station random effects inside public agent_midas.",
+        "entities": "Location (49 stations)",
+        "contexts": "season (4 calendar quarters)",
+        "items": "none",
+        "prediction_time_covariates": ["Humidity3pm", "Pressure3pm", "Sunshine", "WindGustSpeed", "RainToday", "Month"],
+        "transforms": "Standardize continuous weather covariates using training window only.",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["mu_acc", "sigma_station", "beta_humidity"]
+      },
+      "estimand": {
+        "primary_estimand": "Chronological out-of-sample P(RainTomorrow=1 | station, same-day weather).",
+        "reference_population": "Final 20% of dates across all 49 stations.",
+        "ranking_semantics": "Not a ranking domain (probabilistic weather verification)."
+      },
+      "split": {
+        "split_unit": "date_across_stations",
+        "grouping_keys": ["Date"],
+        "strategy": "chronological_last_20pct_dates",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Single global calendar cutoff at the 80th percentile of unique dates; all earlier dates train, later dates test.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "All 49 stations present in training window.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Station climatology base rate (training-window station rain proportion).",
+        "domain_baseline": "Pooled HistGBDT / spline-GAM meteorological verifier trained on earliest 80% dates.",
+        "smoothing": "Training-only chronological inner validation.",
+        "features": ["Location", "Humidity3pm", "Pressure3pm", "Sunshine", "WindGustSpeed", "RainToday", "Month"],
+        "training_only_tuning": "All imputers, scalers, and tree hyperparameters tuned strictly before the 80% date cutoff.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "chronological_rain_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "station_day",
+        "aggregation_rule": "Mean binary NLL across test station-days.",
+        "dependence_weighting": "Equal station-day weight; paired block bootstrap over dates (accounting for spatial correlation).",
+        "uncertainty_method": "Paired date-block bootstrap (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q9",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Quantitative Credit Risk & Consumer Default",
       "dataset": "UCI Default of Credit Card Clients (UCI 350)",
-      "source_url": "https://archive.ics.uci.edu/dataset/350/default+of+credit+card+clients",
-      "engines": ["A_agent_midas"],
-      "primary_metric": "oos_log_loss_brier_ece",
-      "holdout": "stratified_5fold"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Existing public agent_midas.py cannot ingest multivariable credit history (PAY_0..PAY_6, utilization, payment ratios).",
+        "Direct machine-readable file URL inside UCI 350 archive (.xls) requires pinned reproducible parser declaration."
+      ],
+      "source": {
+        "urls": ["https://archive.ics.uci.edu/dataset/350/default+of+credit+card+clients"],
+        "objects": ["default of credit card clients.xls"],
+        "version_or_pin": "UCI Dataset 350 (Yeh & Lien, 2009)",
+        "access_type": "public_archive_xls",
+        "verified_accessible": true,
+        "join_keys": ["ID"],
+        "observation_population": "30,000 Taiwanese credit card accounts.",
+        "filters": "Normalize undocumented EDUCATION/MARRIAGE codes into explicit 'other' category strictly by fixed mapping."
+      },
+      "outcome": {
+        "name": "default_payment_next_month",
+        "units": "binary indicator (0/1)",
+        "type": "binary",
+        "likelihood": "bernoulli",
+        "threshold_or_tie_rule": "Exact binary default column.",
+        "denominator_rule": "1 account per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas"],
+        "builder_api": "UNIMPLEMENTED_MULTIVARIABLE_COHORT_PD_MIDAS",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Multivariable repayment/utilization predictor matrix inside agent_midas.",
+        "entities": "demographic_limit_cohort",
+        "contexts": "none",
+        "items": "none",
+        "prediction_time_covariates": ["LIMIT_BAL", "EDUCATION", "MARRIAGE", "AGE", "PAY_0..PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
+        "transforms": "Standardize continuous predictors inside training folds.",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["mu_acc", "sigma_cohort", "beta_pay0"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample next-month default probability P(default=1 | account history).",
+        "reference_population": "30,000 credit card accounts.",
+        "ranking_semantics": "Not a ranking domain (PD calibration benchmark)."
+      },
+      "split": {
+        "split_unit": "account",
+        "grouping_keys": ["default_payment_next_month"],
+        "strategy": "stratified_5fold",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Stratified 5-fold CV on default indicator.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Not applicable.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Unpooled demographic/credit-limit cohort default rate.",
+        "domain_baseline": "L2 logistic regression and HistGBDT on full credit features.",
+        "smoothing": "Training-only inner-CV tuning.",
+        "features": ["LIMIT_BAL", "EDUCATION", "MARRIAGE", "AGE", "PAY_0..PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
+        "training_only_tuning": "All scalers and hyperparameters fit inside training folds.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_default_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "account",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
+        "dependence_weighting": "Equal account weight.",
+        "uncertainty_method": "Paired bootstrap over accounts (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin", "roc_auc"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "Q10",
-      "tier": "quant_mature",
+      "tier": "tier1_domain_baseline",
+      "legacy_v1_tier": "quant_mature",
       "wave": 3,
       "field": "Tabular ML / AutoML Meta-Evaluation",
       "dataset": "PMLB / OpenML Multi-Dataset Classifier Matrix",
-      "source_url": "https://raw.githubusercontent.com/EpistasisLab/pmlb/master/pmlb/all_summary_stats.tsv",
-      "engines": ["A_agent_midas", "D_unified_manifold"],
-      "primary_metric": "sparse_20pct_cell_mae_and_rank_corr",
-      "holdout": "random_cell_masking_20_50"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Registered v1.0 URL (EpistasisLab/pmlb/all_summary_stats.tsv) contains dataset metadata only, NOT an algorithm x dataset evaluation matrix.",
+        "Requires verified pinned public algorithm x dataset evaluation table AND continuous bounded-accuracy likelihood or explicit binary-win estimand before unblocking."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/EpistasisLab/pmlb/master/pmlb/all_summary_stats.tsv"
+        ],
+        "objects": ["MISSING_ALGORITHM_BY_DATASET_EVALUATION_MATRIX"],
+        "version_or_pin": "UNRESOLVED (v1.0 file is metadata only)",
+        "access_type": "metadata_only_missing_eval_matrix",
+        "verified_accessible": false,
+        "join_keys": ["algorithm_id", "dataset_id"],
+        "observation_population": "Unresolved pending verified public OpenML-CC18 / TabRepo algorithm x dataset matrix.",
+        "filters": "TBD once verified source object is registered."
+      },
+      "outcome": {
+        "name": "unresolved_classifier_score",
+        "units": "unresolved (bounded accuracy/AUC in [0,1] or binary benchmark win)",
+        "type": "continuous",
+        "likelihood": "UNRESOLVED_CONTINUOUS_BOUNDED_LIKELIHOOD",
+        "threshold_or_tie_rule": "Must NOT feed fractional accuracies into binary unified_manifold (now rejected with ValueError).",
+        "denominator_rule": "1 evaluation cell per (algorithm, dataset)."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "D_unified_manifold"],
+        "builder_api": "UNIMPLEMENTED_CONTINUOUS_MATRIX_MIDAS",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Continuous/Beta or logit-Normal matrix likelihood + verified public algorithm x dataset source.",
+        "entities": "algorithm_id",
+        "contexts": "task_regime (TBD)",
+        "items": "dataset_id",
+        "prediction_time_covariates": ["algorithm_id", "dataset_id"],
+        "transforms": "TBD.",
+        "priors": "TBD.",
+        "headline_diagnostics_vars": ["sigma_algo", "sigma_dataset"]
+      },
+      "estimand": {
+        "primary_estimand": "Sparse cell performance prediction across algorithms and datasets.",
+        "reference_population": "Verified public algorithm x dataset evaluation benchmark.",
+        "ranking_semantics": "Algorithm ranking sensitivity under 20% sparse cell masking."
+      },
+      "split": {
+        "split_unit": "algorithm_dataset_cell",
+        "grouping_keys": ["algorithm_id", "dataset_id"],
+        "strategy": "random_cell_masking_20_observed",
+        "observed_fraction": 0.2,
+        "masked_fraction": 0.8,
+        "cutoff_or_mask_rule": "20% observed / 80% masked cell split once source matrix is registered.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Prior mean with full posterior predictive uncertainty.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Unadjusted mean observed score per algorithm across unequal dataset subsets.",
+        "domain_baseline": "Regularized SVD / additive matrix factorization baseline.",
+        "smoothing": "Training-only inner-CV rank/ridge selection.",
+        "features": ["algorithm_id", "dataset_id"],
+        "training_only_tuning": "All hyperparameters fit on observed training cells only.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_cell_continuous_lpd",
+        "score_family": "continuous_lpd",
+        "primary_score": "posterior_predictive_mean_lpd_nats_per_cell",
+        "scoring_unit": "algorithm_dataset_cell",
+        "aggregation_rule": "Mean lpd across masked cells over 3 split seeds.",
+        "dependence_weighting": "Equal cell weight.",
+        "uncertainty_method": "Paired cluster bootstrap over datasets (95% CI).",
+        "practical_margin": {
+          "type": "absolute_delta_lpd_nats_per_obs",
+          "margin_nats": null,
+          "resolved": false
+        },
+        "secondary_metrics": ["cell_mae", "algorithm_rank_spearman"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U1",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Academic Peer Review Governance (ML Conferences)",
       "dataset": "OpenReview ICLR Peer Reviews (Review-5K / ICLR)",
-      "source_url": "https://huggingface.co/datasets/WestlakeNLP/Review-5K",
-      "engines": ["A_agent_midas", "B_judge_bt_midas", "design_audit"],
-      "primary_metric": "accept_log_loss_and_borderline_flip_rate",
-      "holdout": "stratified_5fold_papers"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Registered HuggingFace dataset WestlakeNLP/Review-5K is gated (requires authenticated login/agreement), violating open login-free access.",
+        "Public OpenReview ICLR dumps anonymize reviewers per paper ('AnonReviewer1..N'), lacking persistent cross-paper reviewer IDs required to identify reviewer harshness."
+      ],
+      "source": {
+        "urls": ["https://huggingface.co/datasets/WestlakeNLP/Review-5K"],
+        "objects": ["GATED_SOURCE_UNVERIFIED"],
+        "version_or_pin": "UNRESOLVED (gated + anonymous reviewer IDs)",
+        "access_type": "gated_login_required",
+        "verified_accessible": false,
+        "join_keys": ["paper_id", "reviewer_id"],
+        "observation_population": "Unresolved pending open un-gated peer-review dataset with persistent reviewer identity OR narrowed single-paper calibration estimand.",
+        "filters": "TBD."
+      },
+      "outcome": {
+        "name": "paper_accept_decision",
+        "units": "binary indicator (1=accept, 0=reject)",
+        "type": "binary",
+        "likelihood": "bernoulli",
+        "threshold_or_tie_rule": "Withdrawals excluded and logged separately.",
+        "denominator_rule": "1 decision per paper (or 1 rating per review if narrowed)."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "B_judge_bt_midas", "design_audit"],
+        "builder_api": "BLOCKED_PENDING_PERSISTENT_REVIEWER_IDENTITY",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Open source with persistent reviewer_id OR revised non-reviewer-identity estimand.",
+        "entities": "paper_id, reviewer_id (UNVERIFIED)",
+        "contexts": "conference_year / area",
+        "items": "paper_id",
+        "prediction_time_covariates": ["review_score", "confidence", "review_length"],
+        "transforms": "TBD.",
+        "priors": "TBD.",
+        "headline_diagnostics_vars": ["sigma_paper", "sigma_reviewer"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample paper acceptance probability adjusting for review-level uncertainty/calibration.",
+        "reference_population": "Non-withdrawn ICLR submissions.",
+        "ranking_semantics": "Borderline paper decision sensitivity vs. unweighted mean review score."
+      },
+      "split": {
+        "split_unit": "paper",
+        "grouping_keys": ["paper_id"],
+        "strategy": "stratified_5fold_papers",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "5-fold paper split stratified on accept decision.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Paper-level holdout requires predicting unseen papers from their observed reviews.",
+        "pair_derivation_rule": "Source papers split before any pairwise derivation."
+      },
+      "baselines": {
+        "summary_baseline": "Logistic mapping of raw unweighted mean review score.",
+        "domain_baseline": "Regularized logistic regression on review mean, SD, confidence-weighted mean, and review count.",
+        "smoothing": "Training-only inner-CV tuning.",
+        "features": ["mean_score", "sd_score", "confidence"],
+        "training_only_tuning": "Fit strictly on training papers.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_paper_accept_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "paper",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
+        "dependence_weighting": "Equal paper weight.",
+        "uncertainty_method": "Paired bootstrap over papers (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin", "borderline_flip_sensitivity"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U2",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 1,
       "field": "Olympic Aesthetic Judged Sports (Figure Skating)",
       "dataset": "BuzzFeed News ISU Judge-by-Judge Protocol Scores",
-      "source_url": "https://github.com/BuzzFeedNews/figure-skating-scores",
-      "engines": ["B_judge_bt_midas"],
-      "primary_metric": "pairwise_log_loss_self_bias_podium_flips",
-      "holdout": "heldout_judges_and_events"
+      "is_synthetic": false,
+      "data_access_status": "accessed_in_wave1_pilot",
+      "readiness_status": "exploratory_pilot_accessed",
+      "blockers": [
+        "Wave 1 real-data pilot already downloaded and fitted (2026-12-07); permanently ineligible as untouched confirmatory domain.",
+        "Pooled 4-discipline fit failed convergence gate (max_rhat=1.1261) and single-discipline Ladies check showed sigma_theta x kappa ridge (max_rhat=1.073), motivating zero_sum kappa identifiability upgrade."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/BuzzFeedNews/figure-skating-scores/master/data/performances.csv",
+          "https://raw.githubusercontent.com/BuzzFeedNews/figure-skating-scores/master/data/judge-scores.csv",
+          "https://raw.githubusercontent.com/BuzzFeedNews/figure-skating-scores/master/data/aspects.csv",
+          "https://raw.githubusercontent.com/BuzzFeedNews/2018-02-figure-skating-analysis/master/data/processed/judges.csv"
+        ],
+        "objects": ["performances.csv", "judge-scores.csv", "aspects.csv", "judges.csv"],
+        "version_or_pin": "BuzzFeedNews repos @master (downloaded 2026-12-07 in Wave 1 pilot)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["performance_id", "aspect_id", "competition/program/judge_slot -> judge_country"],
+        "observation_population": "Senior ISU skating program component (PCS) judge-by-judge panel evaluations with verified panel-slot -> judge nationality mapping.",
+        "filters": "Join aspects.csv (section=='components') to judge-scores.csv and performances.csv; map panel slot (J1..J9) via judges.csv; analyze per-discipline connected graphs (Men/Ladies/Pairs/Ice Dance) so no disconnected components merge."
+      },
+      "outcome": {
+        "name": "judge_pcs_pairwise_preference",
+        "units": "binary indicator (1=judge scored skater A strictly higher PCS than skater B within same segment, 0=lower)",
+        "type": "binary_pairwise",
+        "likelihood": "bernoulli_bradley_terry",
+        "threshold_or_tie_rule": "Exact ties (|pcs_A - pcs_B| < 1e-9) excluded prior to binary coding and logged; fail-fast ValueError rejects any fractional y_a_wins.",
+        "denominator_rule": "1 pairwise comparison per non-tied (segment, judge, skater_A < skater_B) tuple; segment-level weighting in uncertainty."
+      },
+      "model": {
+        "engines": ["B_judge_bt_midas"],
+        "builder_api": "midas_eval.models.judge_bt_midas.build_pairwise_design + build_judge_bt_midas_model",
+        "builder_supported_today": true,
+        "builder_config": {
+          "kappa_identifiability": "zero_sum",
+          "pos_sign": "(starting_number_A - starting_number_B) / 10.0",
+          "len_diff": "log(base_value_A + 1) - log(base_value_B + 1)",
+          "self_pref_sign": "1[judge_nation==nation_A] - 1[judge_nation==nation_B]",
+          "judge_id": "judge_federation_group"
+        },
+        "required_extension": null,
+        "entities": "skater (within connected discipline)",
+        "contexts": "discipline (fit separately per connected discipline in amended contract)",
+        "items": "segment (competition x program)",
+        "prediction_time_covariates": ["starting_number", "base_value", "judge_nation", "skater_nation"],
+        "transforms": "Zero-sum log_kappa_raw identifiability.",
+        "priors": "Default judge_bt_midas priors with kappa_identifiability='zero_sum'.",
+        "headline_diagnostics_vars": ["sigma_theta", "beta_self", "beta_pos", "beta_len", "kappa_judge"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample judge pairwise PCS preference probability and debiased segment-level skater PCS ability.",
+        "reference_population": "Held-out judge-segment evaluations within ISU senior championships.",
+        "ranking_semantics": "Model-based segment podium and season PCS ranking sensitivity (explicitly distinguished from overall TES+PCS medal totals)."
+      },
+      "split": {
+        "split_unit": "competition_segment_or_panel_seat",
+        "grouping_keys": ["competition", "program", "judge_slot"],
+        "strategy": "source_level_5fold_judge_segment_holdout",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Assign source (competition, program, judge_slot) units to train/test BEFORE pairwise expansion; derived pairs never cross splits.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen skaters draw from prior Normal(0, sigma_theta^2).",
+        "pair_derivation_rule": "Strict source-level split enforced by assert_pairs_respect_source_split before expansion."
+      },
+      "baselines": {
+        "summary_baseline": "Naive historical skater pairwise win-rate difference.",
+        "domain_baseline": "Unadjusted Bradley-Terry (theta_A - theta_B only, without nationalistic bias, skate order, or technical halo).",
+        "smoothing": "Laplace (+1, +2) on naive win rate.",
+        "features": ["skater_A", "skater_B", "starting_number", "base_value", "judge_nation"],
+        "training_only_tuning": "All parameters fit strictly on training judge-segment units.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_pairwise_pcs_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "pairwise_comparison_clustered_by_segment",
+        "aggregation_rule": "Mean binary NLL across held-out pairs; also report segment-equal-weighted mean.",
+        "dependence_weighting": "Inverse-pair-count per segment sensitivity + cluster bootstrap over segments.",
+        "uncertainty_method": "Paired cluster bootstrap over competition segments (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["same_country_subset_nll", "ece_10bin", "segment_podium_sensitivity"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U3",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "International Cultural Voting (Eurovision)",
       "dataset": "Eurovision Jury & Televote Results (TidyTuesday 2022-05-17)",
-      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-05-17/eurovision.csv",
-      "engines": ["B_judge_bt_midas", "D_unified_manifold"],
-      "primary_metric": "position_bias_and_jury_televote_rho",
-      "holdout": "chronological_last_3_contests"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-05-17/eurovision.csv",
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-05-17/eurovision-votes.csv"
+        ],
+        "objects": ["eurovision.csv", "eurovision-votes.csv"],
+        "version_or_pin": "rfordatascience/tidytuesday@main (2022-05-17)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["year", "round/section", "to_country (entry)", "from_country (voter)", "jury_or_televoting"],
+        "observation_population": "Post-2016 split-voting era (2016-2022) Eurovision Grand Final jury and televote ballots joined to entry running order.",
+        "filters": "Freeze era to 2016-2022 Grand Final (when Jury 'J' and Televote 'T' are reported separately); exclude self-votes (from_country == to_country) and missing running order."
+      },
+      "outcome": {
+        "name": "voter_pairwise_song_preference",
+        "units": "binary indicator (1=voter awarded strictly more points to country A than country B within same year x channel, 0=fewer)",
+        "type": "binary_pairwise",
+        "likelihood": "bernoulli_bradley_terry",
+        "threshold_or_tie_rule": "Zero-point vs zero-point and equal-point ties excluded prior to pairwise coding and logged; never truncated to 0.",
+        "denominator_rule": "1 comparison per non-tied (year, channel, from_country, entry_A < entry_B) pair."
+      },
+      "model": {
+        "engines": ["B_judge_bt_midas", "D_unified_manifold"],
+        "builder_api": "midas_eval.models.judge_bt_midas.build_judge_bt_midas_model (primary) + midas_eval.models.unified_manifold.build_unified_manifold_model (secondary 2-context Jury vs Televote top-10 binary transfer)",
+        "builder_supported_today": true,
+        "builder_config": {
+          "kappa_identifiability": "zero_sum",
+          "model_a": "entry_A (country_year)",
+          "model_b": "entry_B (country_year)",
+          "judge_id": "jury_or_televoting_x_region_or_channel",
+          "pos_sign": "(running_order_A - running_order_B) / 10.0",
+          "self_pref_sign": "1[neighbor_or_bloc_A] - 1[neighbor_or_bloc_B] (fixed pre-declared geographic border indicator or 0 if omitted)"
+        },
+        "required_extension": null,
+        "entities": "country_year entry (and country across years in secondary 2-context Jury/Televote manifold)",
+        "contexts": "2 channels: Jury ('J') vs Televote ('T')",
+        "items": "year x from_country ballot",
+        "prediction_time_covariates": ["running_order", "jury_or_televoting", "host_city_country"],
+        "transforms": "Running order scaled by /10; source ballots split by contest year before pairwise expansion.",
+        "priors": "Default judge_bt_midas priors with kappa_identifiability='zero_sum'.",
+        "headline_diagnostics_vars": ["sigma_theta", "beta_pos", "kappa_judge"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample pairwise ballot preference probability within held-out voting countries (within-contest panel split) and running-order effect beta_pos.",
+        "reference_population": "2016-2022 Eurovision Grand Final jury and televote ballots.",
+        "ranking_semantics": "Running-order-adjusted song ranking sensitivity vs. raw summed Eurovision points."
+      },
+      "split": {
+        "split_unit": "ballot (year, from_country, jury_or_televoting)",
+        "grouping_keys": ["year", "from_country", "jury_or_televoting"],
+        "strategy": "source_level_5fold_ballot_holdout",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Assign complete voting ballots (year, from_country, channel) to 5 folds BEFORE expanding to pairs so entries are observed across training ballots and derived pairs never cross folds; chronological last-2-contests split reserved for secondary country-level Jury/Televote manifold.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen voting countries use pooled channel sharpness kappa.",
+        "pair_derivation_rule": "Strict ballot-level split enforced by assert_pairs_respect_source_split."
+      },
+      "baselines": {
+        "summary_baseline": "Naive pairwise prediction from training-ballot raw total points difference.",
+        "domain_baseline": "Unadjusted Bradley-Terry (theta_A - theta_B without running-order position bias or channel sharpness).",
+        "smoothing": "Training-only calibration intercept/slope for summary points baseline.",
+        "features": ["to_country", "running_order", "jury_or_televoting"],
+        "training_only_tuning": "All parameters fit strictly on training ballots.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_ballot_pairwise_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "pairwise_comparison_clustered_by_ballot",
+        "aggregation_rule": "Mean binary NLL across held-out ballot pairs averaged over 5 folds x 3 seeds.",
+        "dependence_weighting": "Ballot-equal-weighted sensitivity + paired cluster bootstrap over ballots.",
+        "uncertainty_method": "Paired cluster bootstrap over ballots (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["jury_vs_televote_manifold_rho", "beta_pos_posterior", "top5_ranking_sensitivity"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U4",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 1,
       "field": "Specialty Coffee Sensory Cupping (Q-Grading)",
       "dataset": "Coffee Quality Institute (CQI) Arabica Database",
-      "source_url": "https://raw.githubusercontent.com/jldbc/coffee-quality-database/master/data/arabica_data_cleaned.csv",
-      "engines": ["A_agent_midas", "design_audit"],
-      "primary_metric": "oos_log_loss_and_origin_rank_reversals",
-      "holdout": "stratified_5fold"
+      "is_synthetic": false,
+      "data_access_status": "accessed_in_wave1_pilot",
+      "readiness_status": "exploratory_pilot_accessed",
+      "blockers": [
+        "Wave 1 real-data pilot already downloaded and fitted (2026-12-07); permanently ineligible as untouched confirmatory domain.",
+        "Original outcome (Total.Cup.Points) is continuous 0-100; dichotomizing at >= 83.0 changes the estimand from mean cupping score to threshold exceedance probability and requires explicit scientific sign-off or a continuous likelihood extension."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/jldbc/coffee-quality-database/master/data/arabica_data_cleaned.csv"
+        ],
+        "objects": ["arabica_data_cleaned.csv"],
+        "version_or_pin": "jldbc/coffee-quality-database@master (downloaded 2026-12-07 in Wave 1 pilot)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["lot_row_id"],
+        "observation_population": "1,309 valid Arabica coffee lots (after flagging 1 corrupt Total.Cup.Points==0 Honduras row).",
+        "filters": "Flag and exclude impossible Total.Cup.Points <= 0; flag impossible altitudes > 4,500m (23 rows) as missing rather than corrupting altitude slope."
+      },
+      "outcome": {
+        "name": "high_specialty_cup_points_ge_83_pilot_binary",
+        "units": "binary threshold indicator (1[Total.Cup.Points >= 83.0]) in pilot; native continuous 0-100 points",
+        "type": "binary",
+        "likelihood": "bernoulli_pilot_changed_estimand",
+        "threshold_or_tie_rule": "Explicitly discloses that >= 83.0 binary dichotomization is a threshold-exceedance estimand, not a continuous cupping-score likelihood.",
+        "denominator_rule": "1 coffee lot per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "design_audit"],
+        "builder_api": "midas_eval.design.audit_design_overlap + custom Wave 1 hierarchical logistic (Country + Certifier + Process + Altitude)",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Continuous score likelihood OR signed-off binary threshold with explicit altitude missingness indicator inside agent_midas.",
+        "entities": "Country.of.Origin (36 origins)",
+        "contexts": "Processing.Method",
+        "items": "Certification.Body (26 certifiers)",
+        "prediction_time_covariates": ["Country.of.Origin", "Certification.Body", "Processing.Method", "altitude_mean_meters"],
+        "transforms": "Log-altitude centered on valid training altitudes + explicit altitude_missing indicator.",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["sigma_country", "sigma_certifier", "beta_altitude"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample P(Total.Cup.Points >= 83.0 | origin, certifier, process, altitude) in Wave 1 pilot.",
+        "reference_population": "CQI graded Arabica lots.",
+        "ranking_semantics": "Certifier-adjusted origin ranking sensitivity among origins with n >= 10 lots."
+      },
+      "split": {
+        "split_unit": "lot",
+        "grouping_keys": ["Country.of.Origin", "high_specialty"],
+        "strategy": "stratified_5fold",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Stratified 5-fold lot holdout across 3 seeds [101, 202, 303].",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen origin/certifier receives prior mean 0.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Laplace-smoothed unpooled Country.of.Origin exceedance rate.",
+        "domain_baseline": "L2-penalized logistic regression on origin + certifier + process + altitude.",
+        "smoothing": "Laplace (+1, +2) on summary rate.",
+        "features": ["Country.of.Origin", "Certification.Body", "Processing.Method", "altitude_mean_meters"],
+        "training_only_tuning": "All scalers/means fit strictly inside training folds.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_exceedance_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "lot",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
+        "dependence_weighting": "Equal lot weight; paired bootstrap over lots.",
+        "uncertainty_method": "Paired bootstrap over lots (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin", "top5_origin_turnover_sensitivity", "certifier_to_country_sd_ratio"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U5",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Artisanal Food / Craft Chocolate Judging",
       "dataset": "Flavors of Cacao Ratings (TidyTuesday 2022-01-18)",
-      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-01-18/chocolate.csv",
-      "engines": ["A_agent_midas", "design_audit"],
-      "primary_metric": "oos_log_loss_and_low_n_shrinkage",
-      "holdout": "stratified_5fold"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Native rating outcome is discrete quarter-point ordinal/continuous (1.00-4.00 in 0.25 increments); requires either a declared continuous/ordinal likelihood extension or pre-signed binary threshold estimand.",
+        "Continuous score margin (delta_nats) is not signed off."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-01-18/chocolate.csv"
+        ],
+        "objects": ["chocolate.csv"],
+        "version_or_pin": "rfordatascience/tidytuesday@main (2022-01-18)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["ref"],
+        "observation_population": "2,530 single-origin and blend craft chocolate bar reviews.",
+        "filters": "Exclude missing rating, company_manufacturer, or country_of_bean_origin."
+      },
+      "outcome": {
+        "name": "cacao_bar_rating",
+        "units": "quarter-point rating scale (1.0 to 4.0)",
+        "type": "ordinal_or_continuous",
+        "likelihood": "UNIMPLEMENTED_ORDINAL_OR_CONTINUOUS_SCORE_LIKELIHOOD",
+        "threshold_or_tie_rule": "Will NOT silently dichotomize rating without an explicit signed-off threshold estimand.",
+        "denominator_rule": "1 bar review per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "design_audit"],
+        "builder_api": "UNIMPLEMENTED_CONTINUOUS_OR_ORDINAL_AGENT_MIDAS",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Continuous/ordinal score likelihood + nonlinear cocoa_percent curve.",
+        "entities": "company_manufacturer",
+        "contexts": "review_date era",
+        "items": "country_of_bean_origin",
+        "prediction_time_covariates": ["company_manufacturer", "country_of_bean_origin", "cocoa_percent"],
+        "transforms": "Parse cocoa_percent string to numeric.",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["sigma_maker", "sigma_origin"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample bar rating predictive density separating maker craft from bean origin.",
+        "reference_population": "Flavors of Cacao reviewed bars.",
+        "ranking_semantics": "Maker and bean-origin shrinkage ranking sensitivity for low-n entities."
+      },
+      "split": {
+        "split_unit": "bar_review",
+        "grouping_keys": ["company_manufacturer"],
+        "strategy": "stratified_5fold",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "5-fold random bar split across 3 seeds.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen makers/origins draw from hierarchical prior.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Unpooled raw maker or origin mean rating.",
+        "domain_baseline": "Linear mixed-effects / ridge regression on maker + origin + cocoa_percent.",
+        "smoothing": "Training-only inner-CV tuning.",
+        "features": ["company_manufacturer", "country_of_bean_origin", "cocoa_percent"],
+        "training_only_tuning": "All hyperparameters fit inside training folds.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_rating_lpd",
+        "score_family": "continuous_lpd",
+        "primary_score": "posterior_predictive_mean_lpd_nats_per_bar",
+        "scoring_unit": "bar_review",
+        "aggregation_rule": "Mean lpd across 5 folds x 3 seeds.",
+        "dependence_weighting": "Equal bar weight.",
+        "uncertainty_method": "Paired bootstrap over bars (95% CI).",
+        "practical_margin": {
+          "type": "absolute_delta_lpd_nats_per_obs",
+          "margin_nats": null,
+          "resolved": false
+        },
+        "secondary_metrics": ["rmse", "mae", "low_n_rank_shrinkage_sensitivity"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U6",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Municipal Civic Operations (311 Service Equity)",
-      "dataset": "NYC Open Data 311 Service Requests (12-month slice)",
-      "source_url": "https://data.cityofnewyork.us/api/views/erm2-nwe9/rows.csv?accessType=DOWNLOAD",
-      "engines": ["A_agent_midas_censored"],
-      "primary_metric": "sla_log_loss_and_censoring_bias_gap",
-      "holdout": "chronological_last_2_months"
+      "dataset": "NYC Open Data 311 Service Requests (Fixed 12-Month Window)",
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Live Socrata full-table URL returns multi-GB rolling data; requires pinned Socrata query window & snapshot as-of date.",
+        "Requires administrative censoring at training cutoff plus declared continuous censored lpd margin (delta_nats) and agency x borough x complaint_type adapter."
+      ],
+      "source": {
+        "urls": ["https://data.cityofnewyork.us/api/views/erm2-nwe9/rows.csv?accessType=DOWNLOAD"],
+        "objects": ["UNPINNED_SOCRATA_12MONTH_SLICE"],
+        "version_or_pin": "UNRESOLVED (requires pinned created_date window + as_of snapshot timestamp)",
+        "access_type": "public_socrata_unpinned_rolling",
+        "verified_accessible": true,
+        "join_keys": ["Unique Key"],
+        "observation_population": "311 service requests opened inside a fixed pre-declared 12-month calendar window.",
+        "filters": "Exclude negative resolution durations (Closed Date < Created Date) and log corrupt timestamps."
+      },
+      "outcome": {
+        "name": "right_censored_ticket_resolution_hours",
+        "units": "hours from Created Date to Closed Date (or administrative censoring cutoff)",
+        "type": "right_censored_duration",
+        "likelihood": "right_censored_lognormal",
+        "threshold_or_tie_rule": "Tickets still open at cutoff are right-censored at (cutoff - Created Date); sub-minute closures floored at 1/60 hr.",
+        "denominator_rule": "1 service request per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas_censored"],
+        "builder_api": "midas_eval.design.build_agent_design + agent_midas censored compute submodel (requires pinned slice & adapter)",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Pinned Socrata query fetcher + administrative-censoring split adapter + signed-off delta_nats margin.",
+        "entities": "Borough",
+        "contexts": "Agency",
+        "items": "Complaint Type",
+        "prediction_time_covariates": ["Borough", "Agency", "Complaint Type", "Created Hour/DOW"],
+        "transforms": "log(resolution_hours).",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["mu_log_dur", "sigma_borough", "sigma_complaint"]
+      },
+      "estimand": {
+        "primary_estimand": "Chronological out-of-sample censored resolution-time log predictive density across boroughs and complaint types.",
+        "reference_population": "NYC 311 tickets created in the final 2 months of the pinned 12-month window.",
+        "ranking_semantics": "Complaint-mix- and censoring-adjusted borough wait-time ranking sensitivity."
+      },
+      "split": {
+        "split_unit": "service_request",
+        "grouping_keys": ["Created Date"],
+        "strategy": "chronological_last_2_months",
+        "observed_fraction": 0.8333,
+        "masked_fraction": 0.1667,
+        "cutoff_or_mask_rule": "First 10 months train (with tickets still open at month-10 cutoff administratively censored at month-10 cutoff); final 2 months test.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen complaint types draw from hierarchical prior.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Naive uncensored mean log-duration per borough (dropping open tickets).",
+        "domain_baseline": "Right-censored AFT regression with Agency + Borough + Complaint Type.",
+        "smoothing": "Training-only regularization.",
+        "features": ["Borough", "Agency", "Complaint Type"],
+        "training_only_tuning": "All models fit strictly using information observable at the month-10 cutoff.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_censored_resolution_lpd",
+        "score_family": "censored_lpd",
+        "primary_score": "posterior_predictive_mean_censored_lpd_nats_per_ticket",
+        "scoring_unit": "service_request",
+        "aggregation_rule": "Mean censored lpd across test window tickets.",
+        "dependence_weighting": "Equal ticket weight; paired bootstrap over calendar days.",
+        "uncertainty_method": "Paired day-block bootstrap (95% CI).",
+        "practical_margin": {
+          "type": "absolute_delta_lpd_nats_per_obs",
+          "margin_nats": null,
+          "resolved": false
+        },
+        "secondary_metrics": ["sla_binary_nll", "borough_wait_rank_sensitivity", "censoring_understatement_pct"]
+      },
+      "survival": {
+        "applicable": true,
+        "event": "ticket_closed (Closed Date <= cutoff)",
+        "time_origin": "Created Date",
+        "observed_followup": "min(Closed Date, cutoff) - Created Date",
+        "administrative_censoring_rule": "Training tickets with Closed Date > train_cutoff are administratively censored at train_cutoff (never borrowing future closure dates).",
+        "competing_outcomes": "Duplicate/cancelled closures flagged as non-resolution sensitivity."
+      }
     },
     {
       "id": "U7",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Animal Shelter Operations & Rescue Triage",
       "dataset": "Austin Animal Center Intakes & Outcomes",
-      "source_url": "https://data.austintexas.gov/api/views/pyqf-r2dc/rows.csv?accessType=DOWNLOAD",
-      "engines": ["A_agent_midas_censored"],
-      "primary_metric": "adoption_log_loss_and_censored_stay_bias",
-      "holdout": "chronological_last_20pct"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Shelter length-of-stay involves competing risks (Adoption vs Transfer vs Return-to-Owner vs Euthanasia/Died), which public agent_midas.py does not model.",
+        "Requires multi-intake-to-outcome episode join specification, administrative censoring at cutoff, and signed-off continuous lpd margin (delta_nats)."
+      ],
+      "source": {
+        "urls": [
+          "https://data.austintexas.gov/api/views/wter-evkm/rows.csv?accessType=DOWNLOAD",
+          "https://data.austintexas.gov/api/views/9t4d-g238/rows.csv?accessType=DOWNLOAD"
+        ],
+        "objects": ["AAC_Intakes.csv", "AAC_Outcomes.csv"],
+        "version_or_pin": "UNRESOLVED (requires verified current Socrata view IDs and pinned snapshot as-of date)",
+        "access_type": "public_socrata_unpinned_rolling",
+        "verified_accessible": false,
+        "join_keys": ["Animal ID", "episode_sequence_by_datetime"],
+        "observation_population": "Matched shelter intake episodes within pinned window.",
+        "filters": "Match each intake to earliest subsequent outcome for same Animal ID; animals without outcome at cutoff are right-censored."
+      },
+      "outcome": {
+        "name": "competing_risk_shelter_stay_and_live_outcome",
+        "units": "days in shelter + competing outcome type",
+        "type": "competing_risk_survival",
+        "likelihood": "UNIMPLEMENTED_COMPETING_RISK_SURVIVAL",
+        "threshold_or_tie_rule": "Competing outcomes (Adoption, Transfer, RTO, Euthanasia/Died) must not be collapsed silently into naive censoring.",
+        "denominator_rule": "1 intake episode per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas_censored"],
+        "builder_api": "UNIMPLEMENTED_COMPETING_RISK_SURVIVAL_BUILDER",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Cause-specific or Fine-Gray competing-risks survival builder.",
+        "entities": "intake_condition x species",
+        "contexts": "intake_type",
+        "items": "age_group x breed_group",
+        "prediction_time_covariates": ["Animal Type", "Intake Type", "Intake Condition", "Age upon Intake", "Sex upon Intake"],
+        "transforms": "Parse age strings to days.",
+        "priors": "TBD.",
+        "headline_diagnostics_vars": ["mu_log_stay", "sigma_intake_cond"]
+      },
+      "estimand": {
+        "primary_estimand": "Chronological out-of-sample cause-specific stay-length log predictive density and live-release probability.",
+        "reference_population": "Final 20% of shelter intake episodes.",
+        "ranking_semantics": "Triage bottleneck sensitivity across intake condition x species."
+      },
+      "split": {
+        "split_unit": "intake_episode",
+        "grouping_keys": ["Animal ID"],
+        "strategy": "chronological_last_20pct_intakes",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Train on earliest 80% of intakes (administratively censoring episodes still in shelter at train cutoff); evaluate on latest 20%.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen breed groups draw from hierarchical prior.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Naive raw live-release % and uncensored mean stay length by species/condition.",
+        "domain_baseline": "Cause-specific Cox / competing-risks AFT baseline.",
+        "smoothing": "Training-only tuning.",
+        "features": ["Animal Type", "Intake Type", "Intake Condition", "Age upon Intake"],
+        "training_only_tuning": "Fit strictly prior to train cutoff.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_censored_stay_lpd",
+        "score_family": "censored_lpd",
+        "primary_score": "posterior_predictive_mean_censored_lpd_nats_per_episode",
+        "scoring_unit": "intake_episode",
+        "aggregation_rule": "Mean censored lpd over test intake episodes.",
+        "dependence_weighting": "Equal episode weight; cluster bootstrap over Animal ID.",
+        "uncertainty_method": "Paired cluster bootstrap over Animal ID (95% CI).",
+        "practical_margin": {
+          "type": "absolute_delta_lpd_nats_per_obs",
+          "margin_nats": null,
+          "resolved": false
+        },
+        "secondary_metrics": ["live_release_binary_nll", "brier_score"]
+      },
+      "survival": {
+        "applicable": true,
+        "event": "shelter_exit (cause-specific: Adoption, Transfer, RTO, Euthanasia/Died)",
+        "time_origin": "Intake DateTime",
+        "observed_followup": "min(Outcome DateTime, cutoff) - Intake DateTime",
+        "administrative_censoring_rule": "Episodes without outcome by training cutoff are administratively censored at train cutoff.",
+        "competing_outcomes": "Adoption vs Transfer vs Return-to-Owner vs Euthanasia/Died (must be modeled explicitly)."
+      }
     },
     {
       "id": "U8",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Municipal Food-Safety & Restaurant Grading",
       "dataset": "NYC DOHMH Restaurant Inspection Results",
-      "source_url": "https://data.cityofnewyork.us/api/views/43nn-pn8j/rows.csv?accessType=DOWNLOAD",
-      "engines": ["A_agent_midas", "design_audit"],
-      "primary_metric": "grade_a_log_loss_and_cuisine_adjustment",
-      "holdout": "chronological_last_20pct"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "Raw Socrata table is violation-row-level (multiple rows per inspection) and includes re-inspection grading truncation; requires pinned snapshot, inspection-level deduplication contract, and explicit re-inspection censoring specification.",
+        "Public agent_midas.py requires declared inspection-stage / cuisine covariate contract before confirmatory execution."
+      ],
+      "source": {
+        "urls": ["https://data.cityofnewyork.us/api/views/43nn-pn8j/rows.csv?accessType=DOWNLOAD"],
+        "objects": ["UNPINNED_DOHMH_SNAPSHOT"],
+        "version_or_pin": "UNRESOLVED (rolling Socrata table; requires pinned inspection date window)",
+        "access_type": "public_socrata_unpinned_rolling",
+        "verified_accessible": true,
+        "join_keys": ["CAMIS", "INSPECTION DATE", "INSPECTION TYPE"],
+        "observation_population": "Graded cycle inspections deduplicated to 1 row per (CAMIS, INSPECTION DATE, INSPECTION TYPE).",
+        "filters": "Exclude placeholder date '01/01/1900' and non-graded administrative inspections; preserve initial vs re-inspection flag."
+      },
+      "outcome": {
+        "name": "grade_a_awarded",
+        "units": "binary indicator (1=Grade A, 0=Grade B/C)",
+        "type": "binary",
+        "likelihood": "bernoulli",
+        "threshold_or_tie_rule": "Exclude pending/ungraded ('Z','P','N') inspections from binary endpoint and log pending rate separately.",
+        "denominator_rule": "1 deduplicated graded inspection per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "design_audit"],
+        "builder_api": "midas_eval.design.build_agent_design + agent_midas (pending pinned inspection deduplication & stage covariate contract)",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Inspection-level deduplication contract + initial-vs-reinspection selection modeling.",
+        "entities": "CAMIS (restaurant)",
+        "contexts": "BORO x inspection_stage (initial vs re-inspection)",
+        "items": "CUISINE DESCRIPTION",
+        "prediction_time_covariates": ["CAMIS", "BORO", "CUISINE DESCRIPTION", "inspection_stage"],
+        "transforms": "Deduplicate violation rows strictly by (CAMIS, INSPECTION DATE, INSPECTION TYPE).",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["sigma_restaurant", "sigma_cuisine", "beta_stage"]
+      },
+      "estimand": {
+        "primary_estimand": "Chronological out-of-sample P(Grade A | restaurant, cuisine, borough, inspection stage).",
+        "reference_population": "Final 20% of graded cycle inspections by date.",
+        "ranking_semantics": "Cuisine-adjusted borough/restaurant compliance sensitivity."
+      },
+      "split": {
+        "split_unit": "inspection",
+        "grouping_keys": ["INSPECTION DATE", "CAMIS"],
+        "strategy": "chronological_last_20pct_inspections",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Global inspection-date cutoff at 80th percentile.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "New restaurants draw from hierarchical prior.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Unadjusted historical restaurant/borough Grade-A proportion.",
+        "domain_baseline": "Regularized logistic regression on restaurant history + cuisine + borough + inspection stage.",
+        "smoothing": "Training-only inner-CV tuning.",
+        "features": ["CAMIS", "BORO", "CUISINE DESCRIPTION", "inspection_stage"],
+        "training_only_tuning": "Fit strictly before date cutoff.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "chronological_grade_a_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "inspection",
+        "aggregation_rule": "Mean binary NLL across test inspections.",
+        "dependence_weighting": "Equal inspection weight; cluster bootstrap over CAMIS.",
+        "uncertainty_method": "Paired cluster bootstrap over restaurants (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["brier_score", "ece_10bin", "cuisine_adjustment_sensitivity"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U9",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Criminal Justice Risk-Score Auditing (Pretrial)",
       "dataset": "ProPublica COMPAS Recidivism Analysis",
-      "source_url": "https://raw.githubusercontent.com/propublica/compas-analysis/master/compas-scores-raw.csv",
-      "engines": ["A_agent_midas", "B_judge_bt_midas"],
-      "primary_metric": "oos_ece_sharpness_and_subgroup_intercepts",
-      "holdout": "stratified_5fold"
+      "is_synthetic": false,
+      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "readiness_status": "blocked",
+      "blockers": [
+        "v1.0 registered compas-scores-raw.csv (which lacks the two_year_recid outcome column); requires registering compas-scores-two-years.csv.",
+        "Auditing group-specific slope/sharpness and multivariable priors/age/charge-degree adjustment requires a declared multivariable calibration builder beyond public agent_midas.py."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/propublica/compas-analysis/master/compas-scores-two-years.csv"
+        ],
+        "objects": ["compas-scores-two-years.csv (corrected from v1.0 compas-scores-raw.csv)"],
+        "version_or_pin": "propublica/compas-analysis@master",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["id"],
+        "observation_population": "ProPublica two-year Broward County pretrial cohort (applying ProPublica's documented screening-date/charge filters explicitly logged).",
+        "filters": "Apply standard ProPublica filter (days_b_screening_arrest in [-30, 30], is_recid != -1, c_charge_degree != 'O', score_text != 'N/A')."
+      },
+      "outcome": {
+        "name": "two_year_recid",
+        "units": "binary indicator (0/1)",
+        "type": "binary",
+        "likelihood": "bernoulli",
+        "threshold_or_tie_rule": "Exact two_year_recid binary outcome.",
+        "denominator_rule": "1 defendant screening per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas", "B_judge_bt_midas"],
+        "builder_api": "UNIMPLEMENTED_SUBGROUP_CALIBRATION_SLOPE_MIDAS",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Hierarchical subgroup intercept + discrimination slope calibration model adjusting for priors_count, age, and charge degree.",
+        "entities": "race subgroup",
+        "contexts": "c_charge_degree (F/M)",
+        "items": "decile_score",
+        "prediction_time_covariates": ["decile_score", "priors_count", "age", "c_charge_degree", "race"],
+        "transforms": "Standardize continuous predictors inside training folds.",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["beta_score_by_group", "alpha_group"]
+      },
+      "estimand": {
+        "primary_estimand": "Out-of-sample P(two_year_recid=1 | COMPAS decile, covariates) and subgroup calibration/slope audit.",
+        "reference_population": "Broward County two-year pretrial cohort.",
+        "ranking_semantics": "Risk-calibration audit (explicitly NOT an operational sentencing recommendation)."
+      },
+      "split": {
+        "split_unit": "defendant",
+        "grouping_keys": ["race", "two_year_recid"],
+        "strategy": "stratified_5fold",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Stratified 5-fold CV by (race, two_year_recid).",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Not applicable.",
+        "pair_derivation_rule": "Not applicable."
+      },
+      "baselines": {
+        "summary_baseline": "Unadjusted COMPAS decile-score empirical recidivism mapping (ignoring covariates/subgroup calibration).",
+        "domain_baseline": "L2 logistic regression with decile_score + priors_count + age + charge_degree + interactions.",
+        "smoothing": "Training-only inner-CV tuning.",
+        "features": ["decile_score", "priors_count", "age", "c_charge_degree"],
+        "training_only_tuning": "Fit strictly on training folds.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_recidivism_binary_nll",
+        "score_family": "binary_nll",
+        "primary_score": "posterior_predictive_mean_binary_nll",
+        "scoring_unit": "defendant",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
+        "dependence_weighting": "Equal defendant weight.",
+        "uncertainty_method": "Paired bootstrap over defendants (95% CI).",
+        "practical_margin": {
+          "type": "relative_nll_bands",
+          "gain_gte": 0.05,
+          "near_tie_abs_lte": 0.02,
+          "loss_lt": -0.05,
+          "resolved": true
+        },
+        "secondary_metrics": ["ece_10bin_by_subgroup", "brier_score", "subgroup_calibration_slope_audit"]
+      },
+      "survival": {
+        "applicable": false,
+        "event": null,
+        "time_origin": null,
+        "observed_followup": null,
+        "administrative_censoring_rule": null,
+        "competing_outcomes": null
+      }
     },
     {
       "id": "U10",
-      "tier": "under_quantified",
+      "tier": "tier2_summary_baseline",
+      "legacy_v1_tier": "under_quantified",
       "wave": 1,
       "field": "Competitive Speedrunning & World-Record Dynamics",
       "dataset": "Mario Kart 64 World Record History (TidyTuesday 2021-05-25)",
-      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2021/2021-05-25/records.csv",
-      "engines": ["A_agent_midas_censored", "D_unified_manifold"],
-      "primary_metric": "censored_wr_longevity_and_goat_rank_flips",
-      "holdout": "chronological_last_20pct_records"
+      "is_synthetic": false,
+      "data_access_status": "accessed_in_wave1_pilot",
+      "readiness_status": "exploratory_pilot_accessed",
+      "blockers": [
+        "Wave 1 real-data pilot already downloaded and fitted (2026-12-07); permanently ineligible as untouched confirmatory domain.",
+        "Static 2D LKJ WR-takeover submodel (U10-B) failed convergence (max_rhat=1.0509) and collapsed to chance (NLL=0.6932) under chronological non-stationarity; requires dynamic skill or strictly record-conditional survival framing.",
+        "Continuous censored WR-duration margin (delta_nats) is unresolved; must enforce administrative censoring at cutoff and handle PAL times, sub-day records, and imputed dates."
+      ],
+      "source": {
+        "urls": [
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2021/2021-05-25/records.csv",
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2021/2021-05-25/drivers.csv"
+        ],
+        "objects": ["records.csv", "drivers.csv"],
+        "version_or_pin": "rfordatascience/tidytuesday@main (2021-05-25, snapshot as-of 2021-02-25; downloaded 2026-12-07 in Wave 1 pilot)",
+        "access_type": "public_direct_csv",
+        "verified_accessible": true,
+        "join_keys": ["player", "track", "type", "shortcut", "date"],
+        "observation_population": "2,334 verified world-record achievements across 16 tracks x {Three Lap, Single Lap} x {Shortcut, No Shortcut} (record-conditional only; never fabricate non-record attempts/failures).",
+        "filters": "Flag and report imputed/missing early dates (1997-1998), PAL vs NTSC system differences, and sub-day record durations (record_duration==0 floored explicitly at 0.5 days for log-scale stability)."
+      },
+      "outcome": {
+        "name": "record_conditional_wr_reign_duration_days",
+        "units": "days until record broken (or right-censored at snapshot/cutoff date)",
+        "type": "right_censored_duration",
+        "likelihood": "right_censored_lognormal",
+        "threshold_or_tie_rule": "Active unbroken WRs at cutoff are right-censored via exact pm.logccdf; record_duration==0 handled via explicit 0.5-day continuity floor; never invent unobserved non-record attempts.",
+        "denominator_rule": "1 world-record reign per row."
+      },
+      "model": {
+        "engines": ["A_agent_midas_censored"],
+        "builder_api": "midas_eval.models.agent_midas censored duration core (coupled dynamic skill extension required for U10-B)",
+        "builder_supported_today": false,
+        "builder_config": null,
+        "required_extension": "Declared record-conditional survival + dynamic (non-static) era-aware specialization model.",
+        "entities": "player (record-conditional tenure) and track x category",
+        "contexts": "shortcut (Yes/No) x system_played (PAL/NTSC)",
+        "items": "track x type (32 categories)",
+        "prediction_time_covariates": ["track", "type", "shortcut", "system_played", "era_year", "player"],
+        "transforms": "log(max(record_duration, 0.5)); PAL/NTSC explicitly included as covariate.",
+        "priors": "Weakly informative Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["mu_log_dur", "beta_era", "sigma_track", "sigma_dur"]
+      },
+      "estimand": {
+        "primary_estimand": "Record-conditional censored WR reign-duration log predictive density and censoring-corrected era longevity trend.",
+        "reference_population": "Verified MK64 WR reigns in records.csv.",
+        "ranking_semantics": "Exploratory player specialization sensitivity (record-conditional only; NOT unconditional attempt win rate)."
+      },
+      "split": {
+        "split_unit": "world_record_reign",
+        "grouping_keys": ["track", "type", "shortcut", "date"],
+        "strategy": "chronological_last_20pct_records",
+        "observed_fraction": 0.8,
+        "masked_fraction": 0.2,
+        "cutoff_or_mask_rule": "Chronological split at 80th percentile of WR dates; training reigns unbroken at train cutoff are administratively censored at train cutoff.",
+        "split_seeds": [101, 202, 303],
+        "unseen_entity_rule": "Unseen players draw from hierarchical prior.",
+        "pair_derivation_rule": "If takeover pairs are derived in exploratory sensitivity, source records split strictly chronologically first."
+      },
+      "baselines": {
+        "summary_baseline": "Naive uncensored LogNormal fitted on broken records only (dropping active WRs).",
+        "domain_baseline": "Right-censored Weibull/LogNormal AFT with track, category, system_played, and era.",
+        "smoothing": "Training-only regularization.",
+        "features": ["track", "type", "shortcut", "system_played", "era_year"],
+        "training_only_tuning": "Fit strictly prior to train cutoff.",
+        "resource_budget_sec": 1500
+      },
+      "scoring": {
+        "primary_endpoint": "heldout_censored_wr_duration_lpd",
+        "score_family": "censored_lpd",
+        "primary_score": "posterior_predictive_mean_censored_lpd_nats_per_record",
+        "scoring_unit": "world_record_reign",
+        "aggregation_rule": "Mean censored lpd across chronological test records.",
+        "dependence_weighting": "Equal record weight; paired cluster bootstrap over tracks.",
+        "uncertainty_method": "Paired cluster bootstrap over tracks (95% CI).",
+        "practical_margin": {
+          "type": "absolute_delta_lpd_nats_per_obs",
+          "margin_nats": null,
+          "resolved": false
+        },
+        "secondary_metrics": ["censoring_era_slope_shift", "implied_median_longevity_shift_pct", "record_conditional_rank_sensitivity"]
+      },
+      "survival": {
+        "applicable": true,
+        "event": "world_record_broken (subsequent WR recorded on same track x type x shortcut <= cutoff)",
+        "time_origin": "WR set date",
+        "observed_followup": "min(next_wr_date, cutoff) - set_date (floored at 0.5 days for same-day breaks)",
+        "administrative_censoring_rule": "Active unbroken WRs at training/snapshot cutoff are right-censored at cutoff (never borrowing future break dates).",
+        "competing_outcomes": "None (single breaking event per category)."
+      }
     }
   ]
 }

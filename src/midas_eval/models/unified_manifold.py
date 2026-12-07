@@ -43,11 +43,28 @@ class UnifiedManifoldData:
     swe_issues: tuple[str, ...]
 
 
+def _validate_binary_column(df: pd.DataFrame, col: str, label: str) -> np.ndarray:
+    """Validate strictly binary {0, 1} outcomes before integer casting."""
+    if col not in df.columns:
+        raise ValueError(f"{label} DataFrame missing required binary column `{col}`.")
+    vals = pd.to_numeric(df[col], errors="coerce").to_numpy(dtype=np.float64)
+    if not np.all(np.isfinite(vals)) or not np.all((vals == 0.0) | (vals == 1.0)):
+        bad = sorted({float(v) for v in vals if not np.isfinite(v) or v not in (0.0, 1.0)})[:5]
+        raise ValueError(
+            f"{label} `{col}` must contain strictly binary {{0, 1}} outcomes (no fractional "
+            f"or NaN scores); found invalid values {bad}."
+        )
+    return vals.astype(int)
+
+
 def prepare_unified_manifold_data(
     metr_df: pd.DataFrame,
     swe_df: pd.DataFrame,
 ) -> UnifiedManifoldData:
     """Harmonize canonical model names across METR and SWE-bench Verified trial tables."""
+    _validate_binary_column(metr_df, "score_binarized", "METR")
+    _validate_binary_column(swe_df, "score_binarized", "SWE-bench")
+
     all_models = tuple(sorted(set(metr_df["model"].unique()) | set(swe_df["model"].unique())))
     metr_set = set(metr_df["model"].unique())
     swe_set = set(swe_df["model"].unique())
@@ -94,7 +111,7 @@ def build_unified_manifold_model(data: UnifiedManifoldData, *, lkj_eta: float = 
                 "f": data.metr_df["task_family"].map(mf_map).to_numpy(dtype=int),
                 "t": data.metr_df["task_id"].map(mt_map).to_numpy(dtype=int),
                 "h": np.log2(data.metr_df["human_minutes"].to_numpy(dtype=float)) - data.metr_log2_mean,
-                "y": data.metr_df["score_binarized"].to_numpy(dtype=int),
+                "y": _validate_binary_column(data.metr_df, "score_binarized", "METR"),
             }
         )
         .groupby(["m", "e", "f", "t"], sort=False, as_index=False)
@@ -110,7 +127,7 @@ def build_unified_manifold_model(data: UnifiedManifoldData, *, lkj_eta: float = 
     swe_s = data.swe_df["scaffold"].map(sc_map).to_numpy(dtype=int)
     swe_r = data.swe_df["task_family"].map(sr_map).to_numpy(dtype=int)
     swe_j = data.swe_df["task_id"].map(sj_map).to_numpy(dtype=int)
-    swe_y = data.swe_df["score_binarized"].to_numpy(dtype=int)
+    swe_y = _validate_binary_column(data.swe_df, "score_binarized", "SWE-bench")
 
     coords = {
         "model": list(data.models),

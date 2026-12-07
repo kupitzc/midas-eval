@@ -86,6 +86,8 @@ def add_wiener_fpt_likelihood(
     design: CompressedWienerDesign,
     k_small: int = 4,
     k_large: int = 6,
+    lapse_prob: float = 0.0,
+    lapse_rt_max: float = 10.0,
 ):
     """Attach a fused Numba Navarro-Fuss Wiener FPT likelihood to the active PyMC 6 model.
 
@@ -105,7 +107,12 @@ def add_wiener_fpt_likelihood(
     """
     import pymc as pm
 
-    op = WienerUQLogpOp(k_small=k_small, k_large=k_large)
+    op = WienerUQLogpOp(
+        k_small=k_small,
+        k_large=k_large,
+        lapse_prob=lapse_prob,
+        lapse_rt_max=lapse_rt_max,
+    )
     return pm.Potential(
         name,
         op(

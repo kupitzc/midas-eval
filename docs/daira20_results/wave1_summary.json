@@ -1,0 +1,368 @@
+{
+  "Q1": {
+    "id": "Q1",
+    "tier": "quant_mature",
+    "engine": "C_wiener_fpt",
+    "n_trials": 3988,
+    "n_subjects": 14,
+    "convergence_uq": {
+      "max_rhat": 1.0038,
+      "min_ess_bulk": 570.9,
+      "divergences": 0,
+      "passed_gate": true
+    },
+    "convergence_eeg": {
+      "max_rhat": 1.003,
+      "min_ess_bulk": 4464.3,
+      "divergences": 0,
+      "passed_gate": true
+    },
+    "oos_5fold_joint_nll_per_trial": {
+      "naive_gaussian_rt_plus_acc": 1.6306,
+      "unpooled_lognormal_rt_plus_acc": 1.2927,
+      "midas_wiener_fpt": 1.6689,
+      "reduction_vs_naive_pct": -2.35,
+      "reduction_vs_unpooled_pct": -29.1
+    },
+    "mechanistic_posteriors": {
+      "b_a_hc_conflict_off": {
+        "mean": -0.0205,
+        "sd": 0.0195,
+        "ci90_lo": -0.0523,
+        "ci90_hi": 0.0119,
+        "p_gt_0": 0.1465
+      },
+      "b_a_dbs": {
+        "mean": -0.0662,
+        "sd": 0.0199,
+        "ci90_lo": -0.0986,
+        "ci90_hi": -0.0342,
+        "p_gt_0": 0.0003
+      },
+      "b_a_dbs_x_hc": {
+        "mean": 0.0181,
+        "sd": 0.027,
+        "ci90_lo": -0.0255,
+        "ci90_hi": 0.0621,
+        "p_gt_0": 0.7462
+      },
+      "b_v_hc_conflict_drift": {
+        "mean": -0.4897,
+        "sd": 0.0443,
+        "ci90_lo": -0.563,
+        "ci90_hi": -0.4158,
+        "p_gt_0": 0.0
+      },
+      "eeg_theta_on_alpha_hc_dbs_off": {
+        "mean": 0.0267,
+        "sd": 0.0132,
+        "ci90_lo": 0.0047,
+        "ci90_hi": 0.0484,
+        "p_gt_0": 0.9784
+      },
+      "eeg_theta_on_alpha_hc_dbs_on": {
+        "mean": -0.0209,
+        "sd": 0.0131,
+        "ci90_lo": -0.0425,
+        "ci90_hi": 0.0005,
+        "p_gt_0": 0.0541
+      },
+      "eeg_theta_dbs_reversal": {
+        "mean": -0.0476,
+        "sd": 0.0191,
+        "ci90_lo": -0.0788,
+        "ci90_hi": -0.0163,
+        "p_gt_0": 0.0066
+      }
+    },
+    "naive_condition_means": [
+      {
+        "is_dbs": 0,
+        "is_hc": 0,
+        "acc": 0.7894221351616063,
+        "mean_rt": 1.3772752203721843
+      },
+      {
+        "is_dbs": 0,
+        "is_hc": 1,
+        "acc": 0.5951903807615231,
+        "mean_rt": 1.502741482965932
+      },
+      {
+        "is_dbs": 1,
+        "is_hc": 0,
+        "acc": 0.7557788944723618,
+        "mean_rt": 1.3247989949748744
+      },
+      {
+        "is_dbs": 1,
+        "is_hc": 1,
+        "acc": 0.5841889117043121,
+        "mean_rt": 1.4049691991786448
+      }
+    ],
+    "elapsed_sec": 267.3
+  },
+  "U2": {
+    "id": "U2",
+    "tier": "under_quantified",
+    "engine": "B_judge_bt_midas",
+    "n_pairwise_judgments": 97527,
+    "n_same_country_pairs": 7932,
+    "n_skaters": 257,
+    "n_judge_federation_groups": 9,
+    "convergence": {
+      "max_rhat": 1.1261,
+      "min_ess_bulk": 25.9,
+      "divergences": 0,
+      "passed_gate": false
+    },
+    "oos_heldout_judges": {
+      "n_test_pairs": 19681,
+      "naive_winrate_log_loss": 0.4701,
+      "raw_bt_log_loss": 0.2464,
+      "midas_debiased_bt_log_loss": 0.2226,
+      "reduction_vs_naive_pct": 52.64,
+      "reduction_vs_raw_bt_pct": 9.62,
+      "same_country_pairs_raw_bt_ll": 0.327,
+      "same_country_pairs_midas_ll": 0.2323,
+      "same_country_ll_reduction_pct": 28.96,
+      "ece_naive": 0.2268,
+      "ece_midas": 0.003
+    },
+    "discovered_biases_elo_scale": {
+      "same_country_self_pref_elo": {
+        "mean": 213.5,
+        "ci90": [
+          201.1,
+          225.1
+        ],
+        "p_gt_0": 1.0
+      },
+      "skate_order_per_10_slots_elo": {
+        "mean": 217.6,
+        "ci90": [
+          202.6,
+          232.2
+        ],
+        "p_gt_0": 1.0
+      },
+      "tech_base_value_halo_per_e_elo": {
+        "mean": 658.7,
+        "ci90": [
+          621.6,
+          696.5
+        ],
+        "p_gt_0": 1.0
+      },
+      "federation_sharpness_kappa": {
+        "CAN": 1.0,
+        "CHN": 0.87,
+        "FRA": 0.9,
+        "ISU": 0.876,
+        "ITA": 1.045,
+        "JPN": 0.985,
+        "OTHER": 0.906,
+        "RUS": 0.97,
+        "USA": 0.984
+      }
+    },
+    "rank_impact": {
+      "spearman_naive_pcs_vs_midas": 0.7601,
+      "top20_turnover_pct": 75.0,
+      "biggest_overrated_by_raw_bt": {
+        "Boyang JIN": -273.4,
+        "Nathan CHEN": -260.6,
+        "Alexander SAMARIN": -228.9
+      },
+      "biggest_underrated_by_raw_bt": {
+        "Dasa GRM": 280.8,
+        "Emmi PELTONEN": 288.9,
+        "Larry LOUPOLOVER": 296.0
+      },
+      "segment_podium_diff_rate_pct": 39.0
+    },
+    "elapsed_sec": 578.3,
+    "post_diagnostic_connected_ladies_singles": {
+      "note": "Separate sensitivity check restricting to one connected discipline (Senior Ladies Singles) after pooled 4-discipline fit flagged R-hat=1.1261 due to zero cross-discipline edges.",
+      "n_pairs": 30591,
+      "n_skaters": 73,
+      "convergence": {
+        "max_rhat": 1.073,
+        "min_ess_bulk": 82.4,
+        "divergences": 0,
+        "passed_gate": false
+      },
+      "same_country_self_pref_elo": {
+        "mean": 191.5,
+        "ci90": [
+          170.2,
+          212.5
+        ],
+        "p_gt_0": 1.0
+      },
+      "skate_order_per_10_slots_elo": {
+        "mean": 213.1,
+        "ci90": [
+          188.7,
+          237.6
+        ],
+        "p_gt_0": 1.0
+      }
+    }
+  },
+  "U4": {
+    "id": "U4",
+    "tier": "under_quantified",
+    "engine": "A_agent_midas_design_audit",
+    "n_lots_clean": 1309,
+    "design_audit": {
+      "corrupt_zero_score_rows_flagged": 1,
+      "bogus_altitude_rows_flagged": 23,
+      "n_countries": 36,
+      "n_certifiers": 26,
+      "bipartite_connected": true,
+      "countries_with_single_certifier": 13,
+      "certifiers_with_single_country": 16
+    },
+    "convergence": {
+      "max_rhat": 1.0054,
+      "min_ess_bulk": 955.8,
+      "divergences": 0,
+      "passed_gate": true
+    },
+    "cv_5fold_3seed": {
+      "naive_log_loss_mean": 0.613,
+      "naive_log_loss_sd": 0.0028,
+      "midas_log_loss_mean": 0.5965,
+      "midas_log_loss_sd": 0.0073,
+      "log_loss_reduction_pct": 2.68,
+      "naive_brier": 0.209,
+      "midas_brier": 0.2042,
+      "naive_ece": 0.033,
+      "midas_ece": 0.023
+    },
+    "variance_decomposition": {
+      "sd_country_logit": 1.002,
+      "sd_certifier_logit": 0.668,
+      "certifier_to_country_sd_ratio": 0.67,
+      "certifier_spread_logit_major": 1.586,
+      "harshest_certifiers": {
+        "Blossom Valley International": -0.505,
+        "Instituto Hondure\u00f1o del Caf\u00e9": -0.467,
+        "Asociacion Nacional Del Caf\u00e9": -0.372
+      },
+      "most_lenient_certifiers": {
+        "NUCOFFEE": 0.531,
+        "METAD Agricultural Development plc": 0.656,
+        "Almacaf\u00e9": 1.081
+      },
+      "altitude_effect_per_doubling_logit": {
+        "mean": 0.291,
+        "p_gt_0": 0.9872
+      }
+    },
+    "origin_rank_impact_n_ge_10": {
+      "n_major_origins": 19,
+      "spearman_naive_vs_midas": 0.8609,
+      "top5_turnover_pct": 40.0,
+      "top5_naive": [
+        "Ethiopia",
+        "Kenya",
+        "Uganda",
+        "Colombia",
+        "China"
+      ],
+      "top5_midas_debiased": [
+        "Kenya",
+        "Ethiopia",
+        "Uganda",
+        "Costa Rica",
+        "Peru"
+      ]
+    },
+    "elapsed_sec": 74.1
+  },
+  "U10": {
+    "id": "U10",
+    "tier": "under_quantified",
+    "engine": "A_censored_plus_D_lkj_manifold",
+    "n_records": 2334,
+    "n_right_censored_active_wrs": 56,
+    "n_takeover_battles": 1433,
+    "n_players": 65,
+    "convergence_survival": {
+      "max_rhat": 1.0117,
+      "min_ess_bulk": 512.6,
+      "divergences": 0,
+      "passed_gate": true
+    },
+    "convergence_lkj": {
+      "max_rhat": 1.0509,
+      "min_ess_bulk": 66.6,
+      "divergences": 0,
+      "passed_gate": false
+    },
+    "censoring_audit": {
+      "active_wr_median_observed_days": 56.0,
+      "broken_wr_median_days": 51.0,
+      "mu_log_dur_uncensored": 3.64,
+      "mu_log_dur_exact_censored": 3.756,
+      "era_slope_uncensored": -0.294,
+      "era_slope_exact_censored": -0.13,
+      "implied_global_median_shift_pct": 12.3
+    },
+    "lkj_manifold": {
+      "rho_shortcut_vs_noshortcut": {
+        "mean": 0.37,
+        "ci90": [
+          -0.584,
+          0.957
+        ],
+        "p_gt_0": 0.768
+      },
+      "pal_system_advantage_logit": {
+        "mean": 0.279,
+        "p_gt_0": 0.9945
+      },
+      "chronological_oos_log_loss": {
+        "n_test_battles": 287,
+        "naive_wr_count_ll": 1.0145,
+        "midas_lkj_manifold_ll": 0.6932,
+        "reduction_vs_naive_pct": 31.67,
+        "ece_naive": 0.3254,
+        "ece_midas": 0.0197
+      }
+    },
+    "goat_rank_impact_ge_10_wrs": {
+      "n_eligible_players": 28,
+      "spearman_raw_wr_vs_midas_g": 0.0222,
+      "top10_turnover_pct": 60.0,
+      "top5_raw_wr_count": [
+        "Penev",
+        "MR",
+        "Dan",
+        "MJ",
+        "Booth"
+      ],
+      "top5_midas_g": [
+        "Dan",
+        "MR",
+        "abney317",
+        "Troy",
+        "Luke B"
+      ],
+      "top3_shortcut_specialists": {
+        "Gregg G": 0.15,
+        "Launspach": 0.06,
+        "Penev": 0.03
+      },
+      "top3_noshortcut_specialists": {
+        "Dan": -0.08,
+        "MR": -0.06,
+        "Troy": -0.04
+      }
+    },
+    "elapsed_sec": 35.3
+  }
+}

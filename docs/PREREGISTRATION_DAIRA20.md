@@ -1,7 +1,9 @@
 # DAIRA-20: Pre-Registered Domain-Agnostic Inference Robustness Audit (`midas-eval`)
 
+> **Amendment Notice (`v1.1`, December 7, 2026):** This original v1.0 protocol text is preserved verbatim as frozen at Git commit [`d3508d0`](https://github.com/kupitzc/midas-eval/commit/d3508d0914fbe0613fd0ea3a52f12b221dbf9d0f). Following an independent preregistration audit and an initial 4-domain engineering pilot (`Q1, U2, U4, U10`), all governing contracts, rubric bands, readiness statuses, and data-access disclosures are superseded by [**DAIRA-20 Amendment v1.1**](DAIRA20_AMENDMENT_V1_1.md) and [**Access & Deviations Log**](DAIRA20_ACCESS_AND_DEVIATIONS.md).
+
 **Author:** Colin N. Kupitz, Ph.D.  
-**Status:** **PRE-REGISTERED — FROZEN PRIOR TO CONFIRMATORY MODEL FITTING**  
+**Status:** **SUPERSEDED BY AMENDMENT v1.1 (ORIGINAL v1.0 CHECKPOINT `d3508d0` PRESERVED)**  
 **Pre-Registration Date:** December 7, 2026  
 **Repository & Engine Scope:** Public `midas-eval` v0.1 (`PyMC 6 + Rust nutpie + Numba WienerFPT`, Apache-2.0)  
 **Machine-Readable Registry:** [`docs/daira20_registry.json`](daira20_registry.json)

@@ -131,11 +131,27 @@ def audit_design_overlap(df: pd.DataFrame) -> DesignAudit:
     ms_conn = _is_bipartite_connected(model_suite)
     msc_conn = _is_bipartite_connected(model_scaffold)
 
-    has_compute = clean["compute_value"].notna() & (clean["compute_value"] > 0)
+    compute_raw = clean["compute_value"].to_numpy(dtype=float)
+    cap_raw = clean["compute_cap"].to_numpy(dtype=float)
+    cens_flag = clean["is_right_censored"].to_numpy(dtype=bool)
+    has_val = np.isfinite(compute_raw) & (compute_raw > 0)
+    cens_from_cap = cens_flag & (~has_val) & np.isfinite(cap_raw) & (cap_raw > 0)
+    cens_missing_both = cens_flag & (~has_val) & (~cens_from_cap)
+    has_compute = has_val | cens_from_cap
     n_fatal = int(clean["fatal_error_from"].notna().sum())
-    n_cens = int((has_compute & clean["is_right_censored"]).sum())
+    n_cens = int((has_compute & cens_flag).sum())
 
     warnings: list[str] = []
+    if int(cens_from_cap.sum()) > 0:
+        warnings.append(
+            f"{int(cens_from_cap.sum())} right-censored trials lacked `compute_value` and "
+            "used positive `compute_cap` as observed follow-up time."
+        )
+    if int(cens_missing_both.sum()) > 0:
+        warnings.append(
+            f"{int(cens_missing_both.sum())} right-censored trials lack both positive "
+            "`compute_value` and positive `compute_cap` and are excluded from duration likelihood."
+        )
     if not ms_conn:
         warnings.append(
             "Model-by-suite bipartite graph is DISCONNECTED: some model and suite offsets are "
@@ -204,11 +220,15 @@ def build_agent_design(
 
     compute_raw = clean["compute_value"].to_numpy(dtype=float)
     cap_raw = clean["compute_cap"].to_numpy(dtype=float)
-    has_compute = np.isfinite(compute_raw) & (compute_raw > 0)
-    is_cens = clean["is_right_censored"].to_numpy(dtype=bool) & has_compute
+    cens_flag = clean["is_right_censored"].to_numpy(dtype=bool)
+    has_val = np.isfinite(compute_raw) & (compute_raw > 0)
+    cens_from_cap = cens_flag & (~has_val) & np.isfinite(cap_raw) & (cap_raw > 0)
+    effective_compute = np.where(cens_from_cap, cap_raw, compute_raw)
+    has_compute = has_val | cens_from_cap
+    is_cens = cens_flag & has_compute
 
     log_compute = np.full(len(clean), np.nan, dtype=float)
-    log_compute[has_compute] = np.log(compute_raw[has_compute])
+    log_compute[has_compute] = np.log(effective_compute[has_compute])
 
     log_cap = np.full(len(clean), np.inf, dtype=float)
     valid_cap = is_cens & np.isfinite(cap_raw) & (cap_raw > 0)

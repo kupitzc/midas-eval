@@ -53,18 +53,16 @@ def _wiener_uq_logp_and_grads_numba(
     uq_index: np.ndarray,
     k_small: int = 4,
     k_large: int = 6,
+    lapse_prob: float = 0.0,
+    lapse_rt_max: float = 10.0,
 ) -> tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Compute summed Wiener log-likelihood and analytical gradients w.r.t. UQ cells.
 
-    Numerical support contract:
-      - Requires finite parameters with `alpha > 1e-9`, `1e-9 < beta < 1 - 1e-9`,
-        finite `rt_obs`, valid `0 <= uq_index < len(alpha_uq)`, and decision time
-        `t = rt_obs - tau > 1e-12` (with scaled time `tt = t / alpha^2 > 1e-150`).
-      - Any out-of-support or non-finite trial returns `(-inf, zeros, zeros, zeros, zeros)`,
-        strictly independent of trial row ordering.
-      - Both small-time (`tt < 0.25`) and large-time (`tt >= 0.25`) Navarro & Fuss (2009)
-        series use exact leading-term log-domain shifting (`k=0` for small-time, `k=1` for
-        large-time) so supported tails evaluate stably without float64 underflow.
+    Supports an optional Ratcliff-Tuerlinckx uniform lapse/contaminant mixture when
+    `0 < lapse_prob < 1`:
+        f_mix(rt, resp) = (1 - lapse_prob) * f_Wiener(rt, resp) + lapse_prob / (2 * lapse_rt_max)
+    with exact analytical chain-rule gradient weighting `w_wiener = P(non-lapse | rt, resp)`.
+    When `lapse_prob == 0.0` (default), evaluates the pure 4-parameter Wiener density identically.
     """
     n_uq = alpha_uq.shape[0]
     n_trials = rt_obs.shape[0]
@@ -73,6 +71,16 @@ def _wiener_uq_logp_and_grads_numba(
     g_beta = np.zeros(n_uq, dtype=np.float64)
     g_tau = np.zeros(n_uq, dtype=np.float64)
     g_delta = np.zeros(n_uq, dtype=np.float64)
+
+    use_lapse = lapse_prob > 0.0
+    if use_lapse:
+        if not (0.0 < lapse_prob < 1.0 and lapse_rt_max > 0.0 and math.isfinite(lapse_rt_max)):
+            return -math.inf, g_alpha, g_beta, g_tau, g_delta
+        log_1m_eps = math.log(1.0 - lapse_prob)
+        log_lapse_term = math.log(lapse_prob) - math.log(2.0 * lapse_rt_max)
+    else:
+        log_1m_eps = 0.0
+        log_lapse_term = -math.inf
 
     total_lp = 0.0
     pi = math.pi
@@ -106,8 +114,18 @@ def _wiener_uq_logp_and_grads_numba(
             g_delta[:] = 0.0
             return -math.inf, g_alpha, g_beta, g_tau, g_delta
 
+        if a <= 1e-9 or b <= 1e-9 or b >= 1.0 - 1e-9:
+            g_alpha[:] = 0.0
+            g_beta[:] = 0.0
+            g_tau[:] = 0.0
+            g_delta[:] = 0.0
+            return -math.inf, g_alpha, g_beta, g_tau, g_delta
+
         t = rt_i - tau
-        if a <= 1e-9 or b <= 1e-9 or b >= 1.0 - 1e-9 or t <= 1e-12:
+        if t <= 1e-12:
+            if use_lapse and 0.0 < rt_i <= lapse_rt_max:
+                total_lp += log_lapse_term
+                continue
             g_alpha[:] = 0.0
             g_beta[:] = 0.0
             g_tau[:] = 0.0
@@ -216,14 +234,28 @@ def _wiener_uq_logp_and_grads_numba(
             g_delta[:] = 0.0
             return -math.inf, g_alpha, g_beta, g_tau, g_delta
 
-        total_lp += trial_lp
+        if use_lapse:
+            if rt_i <= 0.0 or rt_i > lapse_rt_max:
+                g_alpha[:] = 0.0
+                g_beta[:] = 0.0
+                g_tau[:] = 0.0
+                g_delta[:] = 0.0
+                return -math.inf, g_alpha, g_beta, g_tau, g_delta
+            lw = log_1m_eps + trial_lp
+            m_mix = max(lw, log_lapse_term)
+            mixed_lp = m_mix + math.log(math.exp(lw - m_mix) + math.exp(log_lapse_term - m_mix))
+            w_scale = math.exp(lw - mixed_lp)
+            total_lp += mixed_lp
+        else:
+            w_scale = 1.0
+            total_lp += trial_lp
 
         # Chain rule from (tt, w, v) -> (alpha, beta, tau, delta)
         # dtt/dalpha = -2 * tt / a ; dtt/dtau = -1 / a^2
-        g_alpha[u] += dlp_da_pre + d_lpn_dtt * (-2.0 * tt * inv_a)
-        g_beta[u] += (dlp_dw_pre + d_lpn_dw) * sign_w
-        g_tau[u] += dlp_dtau_pre + d_lpn_dtt * (-inv_a2)
-        g_delta[u] += dlp_dv * sign_v
+        g_alpha[u] += w_scale * (dlp_da_pre + d_lpn_dtt * (-2.0 * tt * inv_a))
+        g_beta[u] += w_scale * ((dlp_dw_pre + d_lpn_dw) * sign_w)
+        g_tau[u] += w_scale * (dlp_dtau_pre + d_lpn_dtt * (-inv_a2))
+        g_delta[u] += w_scale * (dlp_dv * sign_v)
 
     return total_lp, g_alpha, g_beta, g_tau, g_delta
 
@@ -235,11 +267,19 @@ class _WienerUQGradOp(Op):
     PyTensor graph inputs so Op identity and CSE graph rewrites are strictly sound.
     """
 
-    __props__ = ("k_small", "k_large")
+    __props__ = ("k_small", "k_large", "lapse_prob", "lapse_rt_max")
 
-    def __init__(self, k_small: int = 4, k_large: int = 6) -> None:
+    def __init__(
+        self,
+        k_small: int = 4,
+        k_large: int = 6,
+        lapse_prob: float = 0.0,
+        lapse_rt_max: float = 10.0,
+    ) -> None:
         self.k_small = int(k_small)
         self.k_large = int(k_large)
+        self.lapse_prob = float(lapse_prob)
+        self.lapse_rt_max = float(lapse_rt_max)
 
     def make_node(self, alpha_uq, beta_uq, tau_uq, delta_uq, rt_obs, resp_upper, uq_index, gz):
         inputs = [
@@ -258,7 +298,17 @@ class _WienerUQGradOp(Op):
     def perform(self, node, inputs, outputs) -> None:
         a, b, tau, d, rt_obs, resp_upper, uq_index, gz = inputs
         _, ga, gb, gt, gd = _wiener_uq_logp_and_grads_numba(
-            a, b, tau, d, rt_obs, resp_upper, uq_index, self.k_small, self.k_large
+            a,
+            b,
+            tau,
+            d,
+            rt_obs,
+            resp_upper,
+            uq_index,
+            self.k_small,
+            self.k_large,
+            self.lapse_prob,
+            self.lapse_rt_max,
         )
         scale = float(gz)
         outputs[0][0] = ga * scale
@@ -283,7 +333,7 @@ class WienerUQLogpOp(Op):
     with different datasets never compare equal or merge under PyTensor CSE rewrites.
     """
 
-    __props__ = ("k_small", "k_large", "_data_key")
+    __props__ = ("k_small", "k_large", "lapse_prob", "lapse_rt_max", "_data_key")
 
     def __init__(
         self,
@@ -292,9 +342,17 @@ class WienerUQLogpOp(Op):
         uq_index: np.ndarray | None = None,
         k_small: int = 4,
         k_large: int = 6,
+        lapse_prob: float = 0.0,
+        lapse_rt_max: float = 10.0,
     ) -> None:
         self.k_small = int(k_small)
         self.k_large = int(k_large)
+        self.lapse_prob = float(lapse_prob)
+        self.lapse_rt_max = float(lapse_rt_max)
+        if not (0.0 <= self.lapse_prob < 1.0):
+            raise ValueError("lapse_prob must satisfy 0.0 <= lapse_prob < 1.0.")
+        if self.lapse_prob > 0.0 and self.lapse_rt_max <= 0.0:
+            raise ValueError("lapse_rt_max must be strictly positive when lapse_prob > 0.")
         has_any = (rt_obs is not None) or (resp_upper is not None) or (uq_index is not None)
         has_all = (rt_obs is not None) and (resp_upper is not None) and (uq_index is not None)
         if has_any and not has_all:
@@ -313,7 +371,12 @@ class WienerUQLogpOp(Op):
             self.uq_index = None
             self._data_key = None
 
-        self._grad_op = _WienerUQGradOp(self.k_small, self.k_large)
+        self._grad_op = _WienerUQGradOp(
+            self.k_small,
+            self.k_large,
+            self.lapse_prob,
+            self.lapse_rt_max,
+        )
 
     def make_node(
         self,
@@ -351,7 +414,17 @@ class WienerUQLogpOp(Op):
     def perform(self, node, inputs, outputs) -> None:
         a, b, tau, d, rt_obs, resp_upper, uq_index = inputs
         lp, _, _, _, _ = _wiener_uq_logp_and_grads_numba(
-            a, b, tau, d, rt_obs, resp_upper, uq_index, self.k_small, self.k_large
+            a,
+            b,
+            tau,
+            d,
+            rt_obs,
+            resp_upper,
+            uq_index,
+            self.k_small,
+            self.k_large,
+            self.lapse_prob,
+            self.lapse_rt_max,
         )
         outputs[0][0] = np.asarray(lp, dtype=np.float64)
 
@@ -372,11 +445,13 @@ class WienerUQLogpOp(Op):
 def _numba_funcify_wiener_uq_logp(op: WienerUQLogpOp, **kwargs):
     k_small = op.k_small
     k_large = op.k_large
+    lapse_prob = op.lapse_prob
+    lapse_rt_max = op.lapse_rt_max
 
     @numba.njit
     def wiener_logp_fn(a, b, tau, d, rt_obs, resp_upper, uq_index):
         lp, _, _, _, _ = _wiener_uq_logp_and_grads_numba(
-            a, b, tau, d, rt_obs, resp_upper, uq_index, k_small, k_large
+            a, b, tau, d, rt_obs, resp_upper, uq_index, k_small, k_large, lapse_prob, lapse_rt_max
         )
         out = np.empty((), dtype=np.float64)
         out[()] = lp
@@ -389,11 +464,13 @@ def _numba_funcify_wiener_uq_logp(op: WienerUQLogpOp, **kwargs):
 def _numba_funcify_wiener_uq_grad(op: _WienerUQGradOp, **kwargs):
     k_small = op.k_small
     k_large = op.k_large
+    lapse_prob = op.lapse_prob
+    lapse_rt_max = op.lapse_rt_max
 
     @numba.njit
     def wiener_grad_fn(a, b, tau, d, rt_obs, resp_upper, uq_index, gz):
         _, ga, gb, gt, gd = _wiener_uq_logp_and_grads_numba(
-            a, b, tau, d, rt_obs, resp_upper, uq_index, k_small, k_large
+            a, b, tau, d, rt_obs, resp_upper, uq_index, k_small, k_large, lapse_prob, lapse_rt_max
         )
         scale = gz.item()
         return ga * scale, gb * scale, gt * scale, gd * scale

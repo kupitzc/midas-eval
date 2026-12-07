@@ -232,3 +232,47 @@ def test_nutpie_numba_compilation_and_sampling_smoke() -> None:
     assert int(trace.sample_stats["diverging"].values.sum()) == 0
     assert np.all(np.isfinite(trace.posterior["mu_a"].values))
     assert np.all(np.isfinite(trace.posterior["mu_d"].values))
+
+
+def test_wiener_lapse_mixture_exact_gradients_and_contaminant_robustness() -> None:
+    """Verify Ratcliff-Tuerlinckx uniform lapse mixture matches central FD gradients (<1e-7)."""
+    a = np.array([1.4, 1.8], dtype=np.float64)
+    b = np.array([0.52, 0.45], dtype=np.float64)
+    tau = np.array([0.22, 0.25], dtype=np.float64)
+    d = np.array([0.85, -0.40], dtype=np.float64)
+    rts = np.array([0.42, 0.78, 4.95, 0.15, 0.91, 2.30], dtype=np.float64)  # includes fast 0.15 < tau!
+    resp = np.array([True, False, True, False, True, False], dtype=np.bool_)
+    idx = np.array([0, 0, 0, 1, 1, 1], dtype=np.int64)
+
+    # Pure Wiener rejects rt=0.15 < tau=0.25 with -inf
+    lp_pure, *_ = _wiener_uq_logp_and_grads_numba(a, b, tau, d, rts, resp, idx, lapse_prob=0.0)
+    assert lp_pure == -math.inf
+
+    # 2% lapse mixture keeps likelihood finite and matches central finite differences on all 4 params
+    eps = 0.02
+    rt_max = 6.0
+    lp_mix, ga, gb, gt, gd = _wiener_uq_logp_and_grads_numba(
+        a, b, tau, d, rts, resp, idx, lapse_prob=eps, lapse_rt_max=rt_max
+    )
+    assert math.isfinite(lp_mix)
+
+    h = 1e-6
+    for p_arr, g_ana in [(a, ga), (b, gb), (tau, gt), (d, gd)]:
+        for j in range(len(p_arr)):
+            p_plus = p_arr.copy()
+            p_minus = p_arr.copy()
+            p_plus[j] += h
+            p_minus[j] -= h
+            args_p = [a, b, tau, d]
+            args_m = [a, b, tau, d]
+            k_pos = 0 if p_arr is a else 1 if p_arr is b else 2 if p_arr is tau else 3
+            args_p[k_pos] = p_plus
+            args_m[k_pos] = p_minus
+            lp_p = _wiener_uq_logp_and_grads_numba(
+                *args_p, rts, resp, idx, lapse_prob=eps, lapse_rt_max=rt_max
+            )[0]
+            lp_m = _wiener_uq_logp_and_grads_numba(
+                *args_m, rts, resp, idx, lapse_prob=eps, lapse_rt_max=rt_max
+            )[0]
+            fd = (lp_p - lp_m) / (2.0 * h)
+            assert np.isclose(float(g_ana[j]), fd, rtol=1e-6, atol=1e-7)

@@ -101,6 +101,14 @@ def build_pairwise_design(
                 elif b_match and not a_match:
                     self_sign[i] = -1.0
 
+    raw_y = pd.to_numeric(work["y_a_wins"], errors="coerce").to_numpy(dtype=np.float64)
+    if not np.all(np.isfinite(raw_y)) or not np.all((raw_y == 0.0) | (raw_y == 1.0)):
+        bad = sorted({float(v) for v in raw_y if not np.isfinite(v) or v not in (0.0, 1.0)})[:5]
+        raise ValueError(
+            f"Pairwise `y_a_wins` must contain strictly binary {{0, 1}} outcomes (no ties or "
+            f"fractional scores); found invalid values {bad}. Resolve ties explicitly before fitting."
+        )
+
     return IndexedPairwiseDesign(
         df=work,
         models=models,
@@ -108,7 +116,7 @@ def build_pairwise_design(
         model_a_idx=work["model_a"].astype(str).map(m_map).to_numpy(dtype=int),
         model_b_idx=work["model_b"].astype(str).map(m_map).to_numpy(dtype=int),
         judge_idx=work[judge_col].astype(str).map(j_map).to_numpy(dtype=int),
-        y_a_wins=work["y_a_wins"].to_numpy(dtype=int),
+        y_a_wins=raw_y.astype(int),
         delta_log_len=delta_log_len,
         delta_fmt=delta_fmt,
         self_pref_sign=self_sign,
@@ -122,10 +130,25 @@ def build_judge_bt_midas_model(
     include_position_bias: bool = True,
     include_self_preference: bool = False,
     include_judge_temperature: bool = True,
+    kappa_identifiability: str = "anchor",
 ):
-    """Build PyMC 6 Hierarchical Bradley-Terry MIDAS model (raw or style/judge-debiased)."""
+    """Build PyMC 6 Hierarchical Bradley-Terry MIDAS model (raw or style/judge-debiased).
+
+    Parameters
+    ----------
+    kappa_identifiability : {"anchor", "zero_sum"}, default "anchor"
+        Identifiability constraint for judge sharpness `kappa_judge` when
+        `include_judge_temperature=True` and `n_judges > 1`. `"anchor"` pins the
+        `"human"` (or first) judge to `kappa=1.0`; `"zero_sum"` places a
+        `ZeroSumNormal` prior on `log(kappa_judge)` so geometric-mean sharpness equals
+        1.0, reducing `sigma_theta * kappa_judge` scale-ridge autocorrelation on large
+        multi-judge panels.
+    """
     import pymc as pm
     import pytensor.tensor as pt
+
+    if kappa_identifiability not in ("anchor", "zero_sum"):
+        raise ValueError("kappa_identifiability must be 'anchor' or 'zero_sum'.")
 
     n_judges = len(design.judges)
     coords = {
@@ -140,21 +163,25 @@ def build_judge_bt_midas_model(
         theta = pm.Deterministic("theta", theta_raw * sigma_theta, dims="model")
         pm.Deterministic("elo", 1000.0 + ELO_SCALE * theta, dims="model")
 
-        # Judge-specific inverse-temperature / sharpness scale (kappa = 1 for anchor judge)
+        # Judge-specific inverse-temperature / sharpness scale
         # Prevents sharper judges on asymmetric A/B slots from leaking into spurious position bias!
         if include_judge_temperature and n_judges > 1:
-            # Anchor human judge (or last judge alphabetically if 'human' present) to 1.0
-            anchor_idx = design.judges.index("human") if "human" in design.judges else 0
-            log_kappa_free = pm.Normal("log_kappa_free", mu=0.0, sigma=0.7, shape=n_judges - 1)
-            parts = []
-            free_i = 0
-            for j in range(n_judges):
-                if j == anchor_idx:
-                    parts.append(pt.zeros(1))
-                else:
-                    parts.append(log_kappa_free[free_i : free_i + 1])
-                    free_i += 1
-            kappa_judge = pm.Deterministic("kappa_judge", pt.exp(pt.concatenate(parts)), dims="judge")
+            if kappa_identifiability == "zero_sum":
+                log_kappa = pm.ZeroSumNormal("log_kappa_raw", sigma=0.7, dims="judge")
+                kappa_judge = pm.Deterministic("kappa_judge", pt.exp(log_kappa), dims="judge")
+            else:
+                # Anchor human judge (or first judge alphabetically if 'human' absent) to 1.0
+                anchor_idx = design.judges.index("human") if "human" in design.judges else 0
+                log_kappa_free = pm.Normal("log_kappa_free", mu=0.0, sigma=0.7, shape=n_judges - 1)
+                parts = []
+                free_i = 0
+                for j in range(n_judges):
+                    if j == anchor_idx:
+                        parts.append(pt.zeros(1))
+                    else:
+                        parts.append(log_kappa_free[free_i : free_i + 1])
+                        free_i += 1
+                kappa_judge = pm.Deterministic("kappa_judge", pt.exp(pt.concatenate(parts)), dims="judge")
             eta = kappa_judge[design.judge_idx] * (theta[design.model_a_idx] - theta[design.model_b_idx])
         else:
             eta = theta[design.model_a_idx] - theta[design.model_b_idx]
@@ -186,6 +213,7 @@ def fit_judge_bt_midas(
     include_position_bias: bool = True,
     include_self_preference: bool = False,
     include_judge_temperature: bool = True,
+    kappa_identifiability: str = "anchor",
     draws: int = 600,
     tune: int = 600,
     chains: int = 4,
@@ -200,6 +228,7 @@ def fit_judge_bt_midas(
         include_position_bias=include_position_bias,
         include_self_preference=include_self_preference,
         include_judge_temperature=include_judge_temperature,
+        kappa_identifiability=kappa_identifiability,
     )
     with model:
         idata = pm.sample(
