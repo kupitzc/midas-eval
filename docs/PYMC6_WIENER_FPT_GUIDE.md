@@ -9,7 +9,7 @@ This prototype attaches a scalar summed log-likelihood via `pm.Potential` (rathe
 ## Why It Is Fast (Two Complementary Ideas)
 
 1. **`UQmat` / `UQindex` Unique Design-Cell Compression (`compress_wiener_design`):**
-   Rather than expanding linear predictors across all $N_{\text{total}}$ trials (e.g., `67,567`), `compress_wiener_design` collapses the design table to the `NUQ` unique `(participant, condition, stimulus, ...)` combinations (`2,356` cells — a `28.7×` reduction) and records the exact per-cell minimum RT floor (`min_rt_uq`).
+   Rather than expanding linear predictors across all $`N_{\text{total}}`$ trials (e.g., `67,567`), `compress_wiener_design` collapses the design table to the `NUQ` unique `(participant, condition, stimulus, ...)` combinations (`2,356` cells — a `28.7×` reduction) and records the exact per-cell minimum RT floor (`min_rt_uq`).
 2. **Low-Allocation Fused Numba Kernel (`WienerUQLogpOp`):**
    Standard broadcasted PyTensor series allocate large `(N_total, K)` trial-by-series intermediate tensors and evaluate *both* small-time and large-time Navarro & Fuss (2009) expansions on every trial. `WienerUQLogpOp` executes a single scalar Numba loop over all trials, evaluates **only** the active branch (`tt < 0.25` small-time vs. `tt >= 0.25` large-time) in the shifted log domain to prevent float64 tail underflow, and accumulates analytical partial derivatives $(\partial\ell/\partial\alpha, \partial\ell/\partial\beta, \partial\ell/\partial\tau, \partial\ell/\partial\delta)$ into four length-`NUQ` arrays.
 
