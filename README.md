@@ -45,6 +45,7 @@ Hierarchical Bayesian modeling and IRT for AI evaluation are active, well-establ
 
 - **Post 1 — METR Horizons, Right-Censored Compute & Sparse Validation:** [`docs/POST_01_METR_MIDAS.md`](docs/POST_01_METR_MIDAS.md)
 - **Post 2 — Cross-Scaffold Contrasts, METR × SWE-bench Manifold & Judge Bias:** [`docs/POST_02_UNIFIED_MANIFOLD_AND_SCAFFOLDS.md`](docs/POST_02_UNIFIED_MANIFOLD_AND_SCAFFOLDS.md)
+- **Post 3 — Domain Transfer: MLB Latent Score Generators, Market Efficiency & Decision Gating:** [`docs/POST_03_MLB_MARKET_MIDAS.md`](docs/POST_03_MLB_MARKET_MIDAS.md)
 - **Fast PyMC 6 + `nutpie` `WienerFPT` Guide:** [`docs/PYMC6_WIENER_FPT_GUIDE.md`](docs/PYMC6_WIENER_FPT_GUIDE.md)
 - **Mathematical Specification:** [`docs/MODEL_SPEC.md`](docs/MODEL_SPEC.md)
 - **Data Provenance & Upstream License Manifest:** [`DATA_PROVENANCE.md`](DATA_PROVENANCE.md)
@@ -56,6 +57,7 @@ Hierarchical Bayesian modeling and IRT for AI evaluation are active, well-establ
 | **METR × SWE-bench Coupled Model** | `37,733` trials (`25` models, `11` bridges, `7` scaffolds, `728` tasks) | $\max \hat{R} = 1.0045$, ESS `996`, `0` div | Correlation $\rho = 0.843$ (`90% CI [0.58, 0.96]`) between METR agent-system intercepts at $\bar{h}$ and scaffold-adjusted SWE-bench capability; refitting from scratch after withholding 4 bridge models' SWE-bench trials yields `4/4` inside 90% intervals vs. a METR-free SWE-only reference (`MAE = 4.18 pp`) and `5/5` vs. raw observed `k/500` submissions (`MAE = 4.12 pp`; initial small-$n$ check) | [`fig7`](docs/figures/fig7_unified_frontier_manifold.png) |
 | **Arena 55k + MT-Bench Judge Biases** | `14,463` Arena + `4,375` MT-Bench battles | $\max \hat{R} \le 1.0050$, `0` div | Observational length association of `+45.4` Elo per 2× length and `+32.5` Elo per markdown unit on Arena (non-causal without content-preserving rewrites); on MT-Bench ($`\kappa_{\text{GPT4}} = 1.34\times`$ human), GPT-4 shows `+144` Elo self-preference and `4.3×` stronger length association than human raters | [`fig8`](docs/figures/fig8_judge_bias_bt_midas.png) |
 | **PyMC 6 `WienerFPT` Prototype (Track B Synthetic)** | `1,152` synthetic Human–AI trials (`16` agents) | `0` div, `8.77 ms` single-call 67k kernel benchmark | Low-allocation fused Numba Navarro–Fuss `pm.Potential` Op (avoids trial-by-series intermediates; `~1e-9–2.4e-9` interior FD grad checks; shifted log-domain tail support; `UQmat` compression) recovers 5 simulated Human–AI parameters under generating assumptions (`7/8` 90% CI; synthetic recovery benchmark, not empirical field validation) | [`fig4`](docs/figures/fig4_track_b_wdm_recovery.png) |
+| **Domain Transfer: MLB Market MIDAS (2021–2025)** | `12,148` MLB games (`8,801` OOS w/ 6-book open & close odds across `40` blocks) | `80` `nutpie` fits, `0` div (`M1` $\max \hat{R} \le 1.029$) | 4-outcome F5 (Starter) + Late-Innings (Bullpen) NegBin score generator beats classic Bradley–Terry W/L (`0.67878` vs. `0.68031` OOS log-loss, `z = -2.15`, `p = 0.016`), boosts latent SP spread `2.6×`, and removes bottom-9th walk-off censoring—yet recovers **negative ROI (`-2.1%` to `-3.3%`)** vs. modern single-book lines ($`\beta_{\text{MIDAS}} = +0.045 \pm 0.123`$ beyond open), proving the hard "don't deploy capital" answer upfront alongside multi-book ablation & drawdown math | [`fig10`](docs/figures/fig10_mlb_midas_predictive_and_alpha.png), [`fig11`](docs/figures/fig11_mlb_midas_decision_gates_and_capital.png) |
 
 ---
 
@@ -67,19 +69,20 @@ Requires Python 3.11–3.13 and [`uv`](https://docs.astral.sh/uv/).
 # 1. Install isolated Python 3.12 Bayesian environment (PyMC 6 + nutpie + ArviZ + Numba + pytest)
 uv sync --python 3.12 --extra bayes --extra dev
 
-# 2. Verify code hygiene & all 13 unit tests (Inspect AI, lm-eval, Design Audit, Unified Manifold, Judge BT, WienerFPT)
+# 2. Verify code hygiene & all unit tests (Inspect AI, lm-eval, Design Audit, Unified Manifold, Judge BT, WienerFPT, Sports MIDAS)
 uv run ruff check src tests scripts
 uv run pytest -v
 
 # 3. Reproduce the headline repeated multi-sparsity benchmark (Figure 0)
 uv run python scripts/run_metr_sparse_benchmark_curve.py
 
-# 4. Reproduce the additional empirical studies (Figures 1–4, 6–8)
+# 4. Reproduce the additional empirical studies (Figures 1–4, 6–8, 10–11)
 uv run python scripts/run_metr_publication_suite.py
 uv run python scripts/run_swebench_cross_scaffold_midas.py
 uv run python scripts/run_unified_frontier_manifold.py
 uv run python scripts/run_judge_bias_midas.py
 uv run python scripts/run_track_b_wdm_recovery.py
+uv run python scripts/run_mlb_market_midas.py --mode all
 ```
 
 ---
