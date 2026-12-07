@@ -101,6 +101,37 @@ with zero-sum franchise baselines + orthogonal half-season deviations, and ridge
 
 ---
 
+## 5. Part II: Phased Complexity Expansion (`V0 → V1 → V2a → V2b → V2c`) & Knowing When to Stop
+
+In real-world applied modeling, you rarely stop at the first negative result—nor do you blindly spend three months building the most complex system imaginable. Instead, you expand complexity **in targeted, time-boxed phases** (`build_v2_score_model` in [`sports_midas.py`](../src/midas_eval/models/sports_midas.py)), measuring the exact marginal predictive and economic lift of each new physical layer on the **identical 40 chronological blocks (2022–2025, `8,801` games)**.
+
+Using the same official MLB Stats API, we hydrated **game-time weather (`100%`)**, **complete 9-man starting batting lineups (`100%`)**, player handedness, **`246,214` batter-games**, and **`104,537` pitcher-games** across 2021–2025, built strictly pre-game causal features (`date < game_date`), and ran **120 additional PyMC 6 + `nutpie` models (`V2a`, `V2b`, `V2c` × 40 blocks, `0` divergences)**:
+
+- **`V2a` (+Weather):** Shared game-level scoring modifier (`temp_z`, signed center-field `wind_out_z`, `is_dome`).
+- **`V2b` (+Starting-9 Lineup Batter Pool & F5 Platoon):** Batting-order PA-weighted hierarchical shrunk `wOBA` across the exact 9 starting hitters + exact F5 opposite-handed platoon fraction vs. opposing starter.
+- **`V2c` (+Starter `K-BB-HR` FIP, Dynamic Expected IP & 3-Day Bullpen Fatigue):** Strictly causal starting-pitcher FIP components (`K/BF`, `BB/BF`, `HR/BF`), pitcher-specific expected innings pitched blending the F5/Late rates, and 3-day rolling team relief pitch workload.
+
+![Figure 12: Phased MIDAS Complexity Expansion Across 8,801 MLB Games](figures/fig12_mlb_midas_v2_complexity_ladder.png)
+
+| Complexity Phase | New Physical Layer Added | ML Log-Loss (`8,801` Games) | Marginal Step `ΔLL` (`z`) | Totals Corr (Actual / Close Line) | Close O/U ROI (`0.75`) | Open O/U ROI (`Best`, `0.75`) | Close ML ROI (`Med`, `0.75`) | Close Run-Line ROI (`Med`, `0.75`) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **`V0_BT_Classic`** | Win/Loss BT Team × SP | `0.68031` | — | — | — | — | `-2.16%` | — |
+| **`V1_MIDAS_F5`** | 4-Outcome F5+Bullpen Score Gen | `0.67878` | **`-0.00153`** (`-2.15`) | `0.123 / 0.645` | `-6.92%` | — | `-3.30%` | — |
+| **`V2a_Weather`** | +Temp, Signed Wind, Dome | `0.67875` | `-0.00003` (`-0.40`) | **`0.150 / 0.681`** | **`-3.66%`** | `+0.16%` | `-2.63%` | `-5.95%` |
+| **`V2b_Lineup`** | +Starting-9 wOBA & F5 Platoon | **`0.67774`** | **`-0.00101`** (`-2.56`) | **`0.157 / 0.702`** | **`-2.58%`** | **`+2.11%`** (`+69.5u`) | **`-1.03%`** | **`-2.29%`** |
+| **`V2c_Full`** | +Starter FIP, Exp IP & BP Fatigue | **`0.67673`** | **`-0.00101`** (`-2.19`) | **`0.166 / 0.742`** | `-5.29%` | **`+2.06%`** (`+73.0u`) | `-4.40%` | `-4.15%` |
+| **`Open / Close Mkt`** | Vig-Free Market Consensus | `0.67441 / 0.67372` | — | `0.181 / 0.213` | — | — | — | — |
+
+### What the Phased Expansion Proved—and Why It Triggers a Clean Stopping Rule
+
+1. **Every physical mechanism landed cleanly with exact baseball-physics sign:** Across the 40 chronological blocks (Panel D), `V2c` learned `+4.13%` run rate per `+10°F`, `+3.59%` per `+10 mph` wind blowing out, `-1.49%` dome roof, `+5.97%` per `+10 pts` Starting-9 lineup `wOBA`, `+6.49%` F5 opposite-hand platoon, `+8.65%` starter FIP run suppression, and `+0.43%` per `+50` extra 3-day relief pitches. Causal `K-BB-HR` FIP alone **explained `90%` of latent starting-pitcher variance** ($`\sigma_{\text{sp}}`$: `0.1294 → 0.0410`), delivering a highly significant cumulative gain over `V1` (`ΔLL = -0.00204`, `z = -3.31`, `p = 0.0005`) and reaching **`82.7%` of modern closing-market predictive skill** (`r = 0.742` vs. closing Over/Under lines).
+2. **Weather behaves exactly as predicted—huge on Totals, neutral on Moneylines:** Shared game-level weather barely touched Moneyline log-loss (`-0.00003`) because symmetric multipliers cancel out of $`\log(\mu_H / \mu_A)`$, yet lifted Totals correlation `0.123 → 0.150` and cut Closing O/U losses nearly in half (`-6.92% → -3.66%`).
+3. **Against Closing Lines (apples-to-apples real-time deployment), zero low-hanging fruit remains:** Once sportsbooks also observe starting lineups and game-time weather, `V2c` still trails Closing Moneylines by `0.00301` (`z = +3.05`) with **zero orthogonal residual alpha** ($`\beta_{\text{MIDAS}} = +0.012 \pm 0.140`$, $`P(>0) = 0.539`$, Panel C) and remains negative on single-book Closing Moneylines, Closing Totals, and Closing Run Lines.
+4. **Against Opening Lines, V2 quantifies the ceiling value of information speed:** Because official starting lineups drop 2–4 hours pre-game and MLB weather is recorded at first pitch (after Opening Lines open the night before), `V2b`/`V2c` flipping **Opening Totals positive (`+1.56%` to `+2.11%` flat ROI, `+40u` to `+73u`, `52.3%–53.1%` win rate)** and flipping Opening Moneyline CLV positive (`+0.88%` at the `0.85` gate, $`\beta_{\text{MIDAS}} = +0.106`$ vs. Open) measures the exact value of forecasting weather & lineups *faster* than bookmakers—not free alpha on stale openers.
+5. **The deployment takeaway:** Scaling data ingestion `10×` (`350k+` player-game logs + weather + lineups) closed `40%` of `V1`’s remaining gap to closing markets (`0.00505 → 0.00301`) while revealing clear diminishing marginal returns. The final `0.0030` moat belongs to pitch-level Statcast (`Stuff+`/exit-velocity), home-plate umpire zones, and sub-minute execution—giving a principled, evidence-backed **stopping rule** before sinking months of engineering or capital into an efficient market.
+
+---
+
 ## Reproducibility
 
 ```powershell

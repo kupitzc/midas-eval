@@ -455,6 +455,119 @@ def build_f5_bullpen_score_model(design: IndexedMatchupDesign, *, lkj_eta: float
     return model
 
 
+@dataclass(frozen=True)
+class V2ComplexityConfig:
+    """Phased complexity toggles for V2 MLB score-generator expansion (`V2a`/`V2b`/`V2c`)."""
+
+    use_weather: bool = True
+    use_lineup_platoon: bool = True
+    use_fip_and_fatigue: bool = True
+
+
+def build_v2_score_model(
+    design: IndexedMatchupDesign,
+    cfg: V2ComplexityConfig | None = None,
+    *,
+    lkj_eta: float = 2.0,
+):
+    """V2 Phased Complexity Expansion of `build_f5_bullpen_score_model`.
+
+    Incrementally augments the 4-outcome F5+Bullpen Negative Binomial score generator with
+    strictly pre-game causal covariates stored on `design.df`:
+      - V2a (`use_weather`): shared game-level `temp_z`, signed `wind_out_z`, `is_dome`
+      - V2b (`use_lineup_platoon`): PA-weighted Starting-9 batter `wOBA` + F5 L/R platoon
+      - V2c (`use_fip_and_fatigue`): causal starter `K-BB-HR` FIP skill + 3-day bullpen pitch load
+    """
+    import pymc as pm
+    import pytensor.tensor as pt
+
+    c = cfg or V2ComplexityConfig()
+    df = design.df
+    n_teams = len(design.teams)
+    n_periods = len(design.periods)
+    n_pitchers = len(design.pitchers)
+    n_venues = len(design.venues)
+    n_multi = len(design.multi_season_ps_pairs)
+
+    with pm.Model() as model:
+        mu_f5 = pm.Normal("mu_f5", mu=0.94, sigma=0.25)
+        mu_lt = pm.Normal("mu_lt", mu=0.34, sigma=0.25)
+        beta_home_f5 = pm.Normal("beta_home_f5", mu=0.04, sigma=0.10)
+        beta_home_lt = pm.Normal("beta_home_lt", mu=0.04, sigma=0.10)
+        alpha_f5 = pm.Deterministic("alpha_f5", pt.exp(pm.Normal("log_alpha_f5", mu=1.1, sigma=0.6)))
+        alpha_lt = pm.Deterministic("alpha_lt", pt.exp(pm.Normal("log_alpha_lt", mu=0.7, sigma=0.6)))
+        w_def_f5 = pm.Beta("w_def_f5", alpha=2.0, beta=4.0)
+
+        chol_base, corr_base, stds_base = pm.LKJCholeskyCov(
+            "team_chol_base", n=2, eta=lkj_eta, sd_dist=pm.HalfNormal.dist(sigma=0.20), compute_corr=True
+        )
+        pm.Deterministic("rho_team_off_bp", corr_base[0, 1])
+        pm.Deterministic("sigma_team_off", stds_base[0])
+        pm.Deterministic("sigma_team_bp", stds_base[1])
+
+        eff_base = pt.matmul(
+            pt.stack([pm.ZeroSumNormal("z_off_b", sigma=1.0, shape=n_teams), pm.ZeroSumNormal("z_bp_b", sigma=1.0, shape=n_teams)], axis=1),
+            chol_base.T,
+        )
+        if n_periods > 1:
+            sig_od = pm.HalfNormal("sigma_off_dev", sigma=0.12)
+            sig_bd = pm.HalfNormal("sigma_bp_dev", sigma=0.12)
+            zod = pm.ZeroSumNormal("z_off_d", sigma=1.0, shape=(n_periods, n_teams))
+            zbd = pm.ZeroSumNormal("z_bp_d", sigma=1.0, shape=(n_periods, n_teams))
+            team_off = pm.Deterministic("team_off", eff_base[None, :, 0] + (zod - pt.mean(zod, axis=0, keepdims=True)) * sig_od)
+            team_bp = pm.Deterministic("team_bp", eff_base[None, :, 1] + (zbd - pt.mean(zbd, axis=0, keepdims=True)) * sig_bd)
+        else:
+            team_off = pm.Deterministic("team_off", eff_base[None, :, 0])
+            team_bp = pm.Deterministic("team_bp", eff_base[None, :, 1])
+
+        sp_career = pm.Deterministic("sp_career", pm.Normal("z_sp_career", 0.0, 1.0, shape=n_pitchers) * pm.HalfNormal("sigma_sp_career", 0.22))
+        sp_c_pad = pt.concatenate([pt.zeros(1), sp_career])
+        if n_multi > 0:
+            z_sd = pm.Normal("z_sp_dev", 0.0, 1.0, shape=n_multi)
+            sp_dev = pm.Deterministic("sp_dev", _zero_center_groups_pt(z_sd, design.multi_season_group_idx, design.n_multi_season_groups) * pm.HalfNormal("sigma_sp_season", 0.12))
+            sp_d_pad = pt.concatenate([pt.zeros(1), sp_dev])
+        else:
+            sp_d_pad = pt.zeros(1)
+
+        sp_h = sp_c_pad[design.home_sp_career_idx] + sp_d_pad[design.home_sp_dev_idx]
+        sp_a = sp_c_pad[design.away_sp_career_idx] + sp_d_pad[design.away_sp_dev_idx]
+        park_eff = pm.Deterministic("park_eff", pm.ZeroSumNormal("z_park", 1.0, shape=n_venues) * pm.HalfNormal("sigma_park", 0.12))
+
+        p_i, h_i, a_i = design.period_idx, design.home_team_idx, design.away_team_idx
+        off_h, off_a, bp_h, bp_a, pk = team_off[p_i, h_i], team_off[p_i, a_i], team_bp[p_i, h_i], team_bp[p_i, a_i], park_eff[design.venue_idx]
+
+        wx = (
+            pm.Normal("gamma_temp", 0.025, 0.05) * df["temp_z"].to_numpy(dtype=np.float64)
+            + pm.Normal("gamma_wind", 0.08, 0.08) * df["wind_out_z"].to_numpy(dtype=np.float64)
+            + pm.Normal("gamma_dome", 0.0, 0.10) * df["is_dome"].to_numpy(dtype=np.float64)
+        ) if c.use_weather else 0.0
+
+        if c.use_lineup_platoon:
+            b_lu = pm.Normal("beta_lu", 0.04, 0.06)
+            b_pl = pm.Normal("beta_plat", 0.06, 0.10)
+            lu_h, lu_a = b_lu * df["home_lu_woba_10"].to_numpy(dtype=np.float64), b_lu * df["away_lu_woba_10"].to_numpy(dtype=np.float64)
+            pl_h, pl_a = b_pl * df["home_platoon_c"].to_numpy(dtype=np.float64), b_pl * df["away_platoon_c"].to_numpy(dtype=np.float64)
+        else:
+            lu_h = lu_a = pl_h = pl_a = 0.0
+
+        if c.use_fip_and_fatigue:
+            b_fp = pm.Normal("beta_fip", 0.15, 0.15)
+            b_ft = pm.Normal("beta_fat", 0.02, 0.06)
+            fp_h, fp_a = b_fp * df["home_sp_fip_z"].to_numpy(dtype=np.float64), b_fp * df["away_sp_fip_z"].to_numpy(dtype=np.float64)
+            ft_h, ft_a = b_ft * df["home_bp_fat_z"].to_numpy(dtype=np.float64), b_ft * df["away_bp_fat_z"].to_numpy(dtype=np.float64)
+        else:
+            fp_h = fp_a = ft_h = ft_a = 0.0
+
+        pm.NegativeBinomial("obs_f5_home", mu=pt.exp(mu_f5 + beta_home_f5 + wx + pk + design.home_log_exp_f5 + off_h + lu_h + pl_h - (sp_a + fp_a) - w_def_f5 * bp_a), alpha=alpha_f5, observed=design.home_runs_f5)
+        pm.NegativeBinomial("obs_f5_away", mu=pt.exp(mu_f5 + wx + pk + design.away_log_exp_f5 + off_a + lu_a + pl_a - (sp_h + fp_h) - w_def_f5 * bp_h), alpha=alpha_f5, observed=design.away_runs_f5)
+
+        vh, va = design.valid_h_6to8, design.valid_a_6to9
+        pm.NegativeBinomial("obs_lt_home", mu=pt.exp((mu_lt + beta_home_lt + wx + pk + design.home_log_exp_6to8 + off_h + lu_h - (bp_a - ft_a))[vh]), alpha=alpha_lt, observed=design.home_runs_6to8[vh])
+        pm.NegativeBinomial("obs_lt_away", mu=pt.exp((mu_lt + wx + pk + design.away_log_exp_6to9 + off_a + lu_a - (bp_h - ft_h))[va]), alpha=alpha_lt, observed=design.away_runs_6to9[va])
+
+    return model
+
+
 def nb_win_prob_exact(
     mu_h: np.ndarray,
     mu_a: np.ndarray,

@@ -7,10 +7,12 @@ import pandas as pd
 import pytest
 
 from midas_eval.models.sports_midas import (
+    V2ComplexityConfig,
     american_to_decimal,
     build_bt_matchup_model,
     build_f5_bullpen_score_model,
     build_mlb_design,
+    build_v2_score_model,
     compute_bankroll_requirements,
     evaluate_posterior_ev_gate,
     nb_win_prob_exact,
@@ -66,6 +68,17 @@ def test_mlb_design_eliminates_single_season_pitcher_ridge_and_builds_pymc() -> 
     m1 = build_f5_bullpen_score_model(design)
     assert np.isfinite(float(m0.compile_logp()(m0.initial_point())))
     assert np.isfinite(float(m1.compile_logp()(m1.initial_point())))
+
+    # Verify V2 phased complexity model builds cleanly with causal covariates
+    for col in (
+        "temp_z", "wind_out_z", "is_dome", "home_lu_woba_10", "away_lu_woba_10",
+        "home_platoon_c", "away_platoon_c", "home_sp_fip_z", "away_sp_fip_z",
+        "home_bp_fat_z", "away_bp_fat_z",
+    ):
+        sim_df[col] = 0.0
+    v2_design = build_mlb_design(sim_df)
+    m2_v2 = build_v2_score_model(v2_design, V2ComplexityConfig(True, True, True))
+    assert np.isfinite(float(m2_v2.compile_logp()(m2_v2.initial_point())))
 
 
 def test_posterior_ev_gate_and_bankroll_monotonicity() -> None:
