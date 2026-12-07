@@ -13,11 +13,15 @@ This document records verified data access, model execution, and protocol deviat
 2. **10:39 AM – 11:05 AM PT (Wave 1 Engineering Pilot):** Executed `scripts/daira20/fetch_wave1.py` and `scripts/daira20/run_wave1.py` on four domains (`Q1, U2, U4, U10`), storing raw upstream tables in `.gitignore`d `data/raw/daira20/` and writing outputs to `docs/daira20_results/wave1_summary.json` and `docs/figures/fig13_daira20_wave1_pilot.png`.
    - Performed one post-diagnostic sensitivity check on `U2` (Senior Ladies Singles single-discipline subset) after inspecting pooled 4-discipline convergence (`max_rhat = 1.1261`).
    - Fixed a presentation sorting bug (`top5_raw_wr_count` alphabetical indexing in `U10`) and figure text-box clearance in `fig13`.
-3. **11:15 AM PT (Independent Preregistration Audit Received):** Received external preregistration and code-contract audit identifying specification gaps in v1.0 (`d3508d0`).
+3. **11:15 AM PT (Separate-Context AI-Assisted Preregistration Audit Received):** Received separate-context AI-assisted preregistration and code-contract audit identifying specification gaps in v1.0 (`d3508d0`).
 4. **11:18 AM – 11:30 AM PT (Amendment v1.1 & Synthetic Contract Validation):**
    - Reclassified Wave 1 (`Q1, U2, U4, U10`) permanently as **`exploratory_pilot_accessed`** (never counted as untouched confirmatory wins).
    - Implemented four backwards-compatible engine/validation fixes in `src/midas_eval/` (`judge_bt_midas.py`, `unified_manifold.py`, `design.py`, `fast_wiener_op.py`, `wiener_fpt.py`) validated strictly on synthetic unit tests (`tests/test_wiener_op_regressions.py`, `tests/test_daira20_contracts.py`).
    - Authored Amendment v1.1 (`docs/DAIRA20_AMENDMENT_V1_1.md`), expanded 9-part registry (`docs/daira20_registry.json`), and contract validator (`scripts/daira20/validate_registry.py`).
+5. **1:20 PM – 1:45 PM PT (R01 Pre-Fit Audit & D01–D05 Executable Contract Hardening):**
+   - Received separate-context AI-assisted R01 pre-fit audit approving the v1.1 architecture and flagging five pre-data contract items (`D01–D05`) prior to `Q2, Q3, Q6, U3` execution.
+   - Resolved immutable upstream source commit SHAs / Mendeley v2 file metadata (`Q2, Q3, Q6, U3`) strictly via metadata APIs and README dictionaries—**zero confirmatory CSV/XLSX data rows downloaded, opened, or fitted**.
+   - Hardened `validate_registry.py` (strict `[0, 1]` split bounds, non-empty typed contracts, immutable source pins, runner/test paths, explicit author sign-off gate for `ready`), added backwards-compatible `target_accept` & `require_style_cols` in `judge_bt_midas.py` and `audit_entity_item_graph()` in `design.py`, narrowed `U3` primary to entry skills + Jury/Televote sharpness (omitting non-identified running order), and built four synthetic-verified pre-data runners under `scripts/daira20/`.
 
 ---
 

@@ -257,3 +257,104 @@ def build_agent_design(
         is_right_censored=is_cens,
         audit=final_audit,
     )
+
+
+@dataclass(frozen=True)
+class EntityItemGraphAudit:
+    """Bipartite connectedness audit for any entity x item table (e.g. Drug x StudyID)."""
+
+    entity_col: str
+    item_col: str
+    n_entities: int
+    n_items: int
+    n_components: int
+    is_connected: bool
+    component_entity_counts: tuple[int, ...]
+    entity_to_component: dict[str, int]
+    warnings: tuple[str, ...]
+
+
+def audit_entity_item_graph(
+    df: pd.DataFrame,
+    *,
+    entity_col: str = "model",
+    item_col: str = "task_id",
+) -> EntityItemGraphAudit:
+    """Audit bipartite connectedness on arbitrary `(entity_col, item_col)` incidence graphs.
+
+    Unlike `audit_design_overlap` (which checks model x suite and model x scaffold), this
+    explicitly audits direct/indirect entity-to-entity bridges through shared items—crucial
+    for single-suite NMA/IRT designs such as Drug x StudyID where disconnected components
+    cannot identify between-component contrasts from likelihood alone.
+    """
+    if entity_col not in df.columns or item_col not in df.columns:
+        raise ValueError(f"DataFrame must contain both `{entity_col}` and `{item_col}`.")
+
+    sub = df[[entity_col, item_col]].dropna()
+    entities = sorted(sub[entity_col].astype(str).unique().tolist())
+    items = sorted(sub[item_col].astype(str).unique().tolist())
+    if not entities or not items:
+        return EntityItemGraphAudit(
+            entity_col=entity_col,
+            item_col=item_col,
+            n_entities=len(entities),
+            n_items=len(items),
+            n_components=0,
+            is_connected=False,
+            component_entity_counts=(),
+            entity_to_component={},
+            warnings=(f"Empty `{entity_col}` x `{item_col}` bipartite graph.",),
+        )
+
+    adj: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    for ent, itm in zip(sub[entity_col].astype(str), sub[item_col].astype(str), strict=True):
+        u = ("E", ent)
+        v = ("I", itm)
+        adj.setdefault(u, set()).add(v)
+        adj.setdefault(v, set()).add(u)
+
+    visited: set[tuple[str, str]] = set()
+    entity_to_comp: dict[str, int] = {}
+    comp_entity_counts: list[int] = []
+    comp_id = 0
+
+    for ent in entities:
+        start = ("E", ent)
+        if start in visited:
+            continue
+        stack = [start]
+        visited.add(start)
+        ent_in_comp: list[str] = []
+        while stack:
+            cur = stack.pop()
+            if cur[0] == "E":
+                ent_in_comp.append(cur[1])
+            for nxt in adj.get(cur, ()):
+                if nxt not in visited:
+                    visited.add(nxt)
+                    stack.append(nxt)
+        for e_name in ent_in_comp:
+            entity_to_comp[e_name] = comp_id
+        comp_entity_counts.append(len(ent_in_comp))
+        comp_id += 1
+
+    is_conn = len(comp_entity_counts) == 1
+    warnings: list[str] = []
+    if not is_conn:
+        warnings.append(
+            f"`{entity_col}` x `{item_col}` bipartite graph is DISCONNECTED into "
+            f"{len(comp_entity_counts)} components (entity counts: {comp_entity_counts}); "
+            "between-component contrasts are prior-dependent."
+        )
+
+    return EntityItemGraphAudit(
+        entity_col=entity_col,
+        item_col=item_col,
+        n_entities=len(entities),
+        n_items=len(items),
+        n_components=len(comp_entity_counts),
+        is_connected=is_conn,
+        component_entity_counts=tuple(comp_entity_counts),
+        entity_to_component=entity_to_comp,
+        warnings=tuple(warnings),
+    )

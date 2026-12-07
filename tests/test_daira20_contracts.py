@@ -74,12 +74,13 @@ def test_rubric_binary_bands_orthogonal_and_complete() -> None:
     assert card.vs_summary_band == "GAIN"
     assert card.vs_domain_band == "LOSS"
 
-    # Complete boundary and gap coverage
+    # Complete boundary and gap coverage (including exact -5.0% -> INTERMEDIATE)
     assert val.classify_binary_nll_gain(1.0, 0.95) == "GAIN"         # +5.0%
     assert val.classify_binary_nll_gain(1.0, 0.965) == "INTERMEDIATE"  # +3.5%
     assert val.classify_binary_nll_gain(1.0, 0.98) == "NEAR-TIE"     # +2.0%
     assert val.classify_binary_nll_gain(1.0, 1.02) == "NEAR-TIE"     # -2.0%
     assert val.classify_binary_nll_gain(1.0, 1.035) == "INTERMEDIATE"  # -3.5%
+    assert val.classify_binary_nll_gain(1.0, 1.05) == "INTERMEDIATE"   # -5.0% exact boundary
     assert val.classify_binary_nll_gain(1.0, 1.051) == "LOSS"        # -5.1%
 
     # Invalid / non-finite baseline and prediction handling

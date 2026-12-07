@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Executable contract validator, rubric classifier, and split-leakage guard for DAIRA-20 v1.1.
+"""Executable contract validator, rubric classifier, and split-leakage guard for DAIRA-20 v1.1.1.
 
-Distinguishes structural registry validation (schema completeness and readiness guards)
-from scientific approval of domain contracts.
+Strictly separates structural schema validation (for drafted contracts) from formal
+scientific sign-off required before promoting any domain to `readiness_status == "ready"`.
 """
 
 from __future__ import annotations
@@ -61,6 +61,8 @@ DISALLOWED_READY_ACCESS_TYPES: frozenset[str] = frozenset(
     }
 )
 
+MUTABLE_PIN_TOKENS: tuple[str, ...] = ("@master", "@main", "UNRESOLVED", "UNPINNED", "TBD")
+
 
 @dataclass(frozen=True)
 class DomainScorecard:
@@ -82,11 +84,21 @@ def classify_binary_nll_gain(baseline_nll: float, midas_nll: float) -> str:
       - GAIN         : r >= 0.05
       - NEAR-TIE     : -0.02 <= r <= 0.02
       - LOSS         : r < -0.05
-      - INTERMEDIATE : all remaining finite values in (-0.05, -0.02) U (0.02, 0.05)
+      - INTERMEDIATE : all remaining finite values in [-0.05, -0.02) U (0.02, 0.05)
     """
-    if not isinstance(baseline_nll, (int, float)) or not math.isfinite(float(baseline_nll)) or float(baseline_nll) <= 0.0:
+    if (
+        isinstance(baseline_nll, bool)
+        or not isinstance(baseline_nll, (int, float))
+        or not math.isfinite(float(baseline_nll))
+        or float(baseline_nll) <= 0.0
+    ):
         return "INVALID_BASELINE"
-    if not isinstance(midas_nll, (int, float)) or not math.isfinite(float(midas_nll)) or float(midas_nll) < 0.0:
+    if (
+        isinstance(midas_nll, bool)
+        or not isinstance(midas_nll, (int, float))
+        or not math.isfinite(float(midas_nll))
+        or float(midas_nll) < 0.0
+    ):
         return "INVALID_PREDICTION"
 
     rel_gain = (float(baseline_nll) - float(midas_nll)) / float(baseline_nll)
@@ -105,17 +117,18 @@ def classify_continuous_lpd_diff(
     midas_lpd: float,
     margin_nats: float | None,
 ) -> str:
-    """Classify absolute posterior predictive lpd difference (nats/obs), invariant to units.
-
-    Under multiplicative rescaling y' = c * y (e.g., seconds -> milliseconds, c=1000),
-    both lpd_midas and lpd_baseline shift by -log(c), leaving delta_lpd = lpd_midas - lpd_baseline
-    and its descriptive band strictly invariant.
-    """
-    if margin_nats is None or not isinstance(margin_nats, (int, float)) or not math.isfinite(float(margin_nats)) or float(margin_nats) <= 0.0:
+    """Classify absolute posterior predictive lpd difference (nats/obs), invariant to units."""
+    if (
+        margin_nats is None
+        or isinstance(margin_nats, bool)
+        or not isinstance(margin_nats, (int, float))
+        or not math.isfinite(float(margin_nats))
+        or float(margin_nats) <= 0.0
+    ):
         return "UNRESOLVED_MARGIN"
-    if not isinstance(baseline_lpd, (int, float)) or not math.isfinite(float(baseline_lpd)):
+    if isinstance(baseline_lpd, bool) or not isinstance(baseline_lpd, (int, float)) or not math.isfinite(float(baseline_lpd)):
         return "INVALID_BASELINE"
-    if not isinstance(midas_lpd, (int, float)) or not math.isfinite(float(midas_lpd)):
+    if isinstance(midas_lpd, bool) or not isinstance(midas_lpd, (int, float)) or not math.isfinite(float(midas_lpd)):
         return "INVALID_PREDICTION"
 
     delta = float(midas_lpd) - float(baseline_lpd)
@@ -182,12 +195,7 @@ def assert_pairs_respect_source_split(
     right_source_key: str = "source_id_b",
     pair_split_key: str = "split",
 ) -> None:
-    """Verify every derived pairwise comparison stays strictly inside its source split.
-
-    Raises ValueError if any derived pair references an unknown source unit, links two
-    source units from different splits, or carries a split label disagreeing with its
-    originating source unit(s).
-    """
+    """Verify every derived pairwise comparison stays strictly inside its source split."""
     for idx, row in enumerate(derived_pairs):
         a_id = row.get(left_source_key)
         b_id = row.get(right_source_key)
@@ -209,20 +217,40 @@ def assert_pairs_respect_source_split(
             )
 
 
-def validate_registry(registry: Mapping[str, Any]) -> list[str]:
-    """Validate DAIRA-20 v1.1 registry structure and strict readiness gates.
+def _is_nonempty_str(val: Any) -> bool:
+    return isinstance(val, str) and len(val.strip()) > 0
 
-    Returns a list of error strings (empty list == structural validation PASS).
-    Blocked and exploratory-pilot domains are NOT forced to pretend unsupported contracts
-    are complete, whereas any entry marked ``readiness_status == "ready"`` MUST satisfy
-    every structural, source, engine, margin, and access requirement.
+
+def _is_unit_prob(val: Any) -> bool:
+    return (
+        not isinstance(val, bool)
+        and isinstance(val, (int, float))
+        and math.isfinite(float(val))
+        and 0.0 <= float(val) <= 1.0
+    )
+
+
+def validate_registry(
+    registry: Mapping[str, Any],
+    *,
+    repo_root: Path | None = None,
+) -> list[str]:
+    """Validate DAIRA-20 v1.1.1 registry structure, typed fields, and strict readiness gates.
+
+    - Blocked and exploratory-pilot domains are NOT forced to pretend unsupported contracts
+      are complete.
+    - Entries marked `contract_drafted_pending_signoff` or `ready` must have valid finite
+      split fractions in [0, 1], non-empty typed fields, immutable source pins, non-empty
+      `model.builder_config`, and concrete `execution_contract` runner/test/bootstrap specs.
+    - Entries marked `ready` MUST ADDITIONALLY carry an explicit `author_signoff` record
+      (`signed_off=True`, `author`, `date`, `prior_access_confirmed=True`).
     """
     errors: list[str] = []
 
     if registry.get("schema_version") != "daira20.registry.v1.1":
         errors.append(f"Unexpected schema_version: {registry.get('schema_version')!r}")
 
-    if not registry.get("original_prereg_commit"):
+    if not _is_nonempty_str(registry.get("original_prereg_commit")):
         errors.append("Missing original_prereg_commit reference.")
 
     domains = registry.get("domains")
@@ -231,16 +259,12 @@ def validate_registry(registry: Mapping[str, Any]) -> list[str]:
 
     ids = [d.get("id") for d in domains if isinstance(d, Mapping)]
     if tuple(ids) != EXPECTED_DOMAIN_IDS:
-        errors.append(
-            f"Domain IDs mismatch: expected {list(EXPECTED_DOMAIN_IDS)}, got {ids}"
-        )
+        errors.append(f"Domain IDs mismatch: expected {list(EXPECTED_DOMAIN_IDS)}, got {ids}")
 
-    # Check Tier II fixed denominator rule
     t2_rule = registry.get("tier2_aggregate_rule") or {}
     if t2_rule.get("fixed_denominator") != 10 or t2_rule.get("literal_majority_threshold") != 6:
         errors.append("tier2_aggregate_rule must lock fixed_denominator=10 and literal_majority_threshold=6.")
 
-    # Check finite retry schedule
     retry = registry.get("retry_schedule") or {}
     if retry.get("trigger") != "convergence_only_never_score":
         errors.append("retry_schedule.trigger must be 'convergence_only_never_score'.")
@@ -270,18 +294,23 @@ def validate_registry(registry: Mapping[str, Any]) -> list[str]:
             errors.append(f"{did}: blockers must be a list.")
             blockers = []
 
-        # Every row must expose all 8 structured contract sections (+ readiness/blockers = 9)
         for sec in REQUIRED_CONTRACT_SECTIONS:
             if not isinstance(entry.get(sec), Mapping):
                 errors.append(f"{did}: missing structured contract section '{sec}'.")
 
-        # Validate observed + masked consistency whenever both are numeric
+        # Validate observed and masked fractions strictly inside [0, 1] whenever numeric
         split = entry.get("split") if isinstance(entry.get("split"), Mapping) else {}
         obs_f = split.get("observed_fraction")
         msk_f = split.get("masked_fraction")
+        if obs_f is not None and not _is_unit_prob(obs_f):
+            errors.append(f"{did}: split.observed_fraction ({obs_f!r}) must be finite in [0, 1].")
+        if msk_f is not None and not _is_unit_prob(msk_f):
+            errors.append(f"{did}: split.masked_fraction ({msk_f!r}) must be finite in [0, 1].")
         if (
             obs_f is not None
             and msk_f is not None
+            and _is_unit_prob(obs_f)
+            and _is_unit_prob(msk_f)
             and not math.isclose(float(obs_f) + float(msk_f), 1.0, abs_tol=1e-3)
         ):
             errors.append(
@@ -293,11 +322,9 @@ def validate_registry(registry: Mapping[str, Any]) -> list[str]:
         if score_family not in VALID_SCORE_FAMILIES:
             errors.append(f"{did}: invalid scoring.score_family {score_family!r}")
 
-        # Blocked entries MUST carry at least one concrete blocker reason
         if status == "blocked" and len(blockers) == 0:
             errors.append(f"{did}: marked 'blocked' but blockers list is empty.")
 
-        # Strict readiness gate for entries claiming to be "ready" (or "contract_drafted_pending_signoff")
         if status in {"ready", "contract_drafted_pending_signoff"}:
             if len(blockers) > 0:
                 errors.append(f"{did}: status={status!r} cannot have active blockers: {blockers}")
@@ -319,32 +346,93 @@ def validate_registry(registry: Mapping[str, Any]) -> list[str]:
             if source.get("access_type") in DISALLOWED_READY_ACCESS_TYPES:
                 errors.append(f"{did}: status={status!r} has disallowed source.access_type={source.get('access_type')!r}.")
 
+            imm_pin = source.get("immutable_pin")
+            if not _is_nonempty_str(imm_pin) or any(tok.lower() in str(imm_pin).lower() for tok in MUTABLE_PIN_TOKENS):
+                errors.append(
+                    f"{did}: status={status!r} requires immutable source.immutable_pin (commit SHA or DOI+exact file); got {imm_pin!r}."
+                )
+
             outcome = entry.get("outcome") or {}
             lik = str(outcome.get("likelihood") or "")
-            if not lik or "UNRESOLVED" in lik.upper() or "UNIMPLEMENTED" in lik.upper():
+            if not _is_nonempty_str(lik) or "UNRESOLVED" in lik.upper() or "UNIMPLEMENTED" in lik.upper():
                 errors.append(f"{did}: status={status!r} has unsupported/unresolved likelihood {lik!r}.")
 
             model = entry.get("model") or {}
             if not model.get("builder_supported_today"):
                 errors.append(f"{did}: status={status!r} requires model.builder_supported_today=true.")
             b_api = str(model.get("builder_api") or "")
-            if not b_api or "UNIMPLEMENTED" in b_api.upper() or "BLOCKED" in b_api.upper():
+            if not _is_nonempty_str(b_api) or "UNIMPLEMENTED" in b_api.upper() or "BLOCKED" in b_api.upper():
                 errors.append(f"{did}: status={status!r} has unresolved builder_api {b_api!r}.")
+            b_cfg = model.get("builder_config")
+            if not isinstance(b_cfg, Mapping) or len(b_cfg) == 0:
+                errors.append(f"{did}: status={status!r} requires non-empty model.builder_config.")
+
+            # Typed non-empty split and scoring fields (D01 counterexample protection)
+            for sfield in ("split_unit", "strategy", "cutoff_or_mask_rule"):
+                if not _is_nonempty_str(split.get(sfield)):
+                    errors.append(f"{did}: status={status!r} requires non-empty split.{sfield}.")
+            if not (_is_unit_prob(obs_f) and _is_unit_prob(msk_f)):
+                errors.append(f"{did}: status={status!r} requires finite observed_fraction and masked_fraction in [0, 1].")
+
+            for scfield in ("primary_endpoint", "primary_score", "scoring_unit", "aggregation_rule", "uncertainty_method"):
+                if not _is_nonempty_str(scoring.get(scfield)):
+                    errors.append(f"{did}: status={status!r} requires non-empty scoring.{scfield}.")
 
             margin = scoring.get("practical_margin") or {}
             if not margin.get("resolved"):
                 errors.append(f"{did}: status={status!r} has unresolved scoring.practical_margin.")
             if score_family in {"continuous_lpd", "censored_lpd"}:
                 mn = margin.get("margin_nats")
-                if mn is None or not isinstance(mn, (int, float)) or float(mn) <= 0.0:
+                if mn is None or isinstance(mn, bool) or not isinstance(mn, (int, float)) or float(mn) <= 0.0:
                     errors.append(
                         f"{did}: status={status!r} continuous/censored domain requires positive practical_margin.margin_nats."
                     )
 
-            if obs_f is None or msk_f is None:
-                errors.append(f"{did}: status={status!r} must specify numeric observed_fraction and masked_fraction.")
+            # Executable contract metadata (runner script, synthetic test, frozen bootstrap, posterior mixing rule)
+            exec_c = entry.get("execution_contract")
+            if not isinstance(exec_c, Mapping):
+                errors.append(f"{did}: status={status!r} requires structured execution_contract.")
+            else:
+                r_script = exec_c.get("runner_script")
+                s_test = exec_c.get("synthetic_test")
+                if not _is_nonempty_str(r_script):
+                    errors.append(f"{did}: execution_contract.runner_script must be non-empty.")
+                elif repo_root is not None and not (repo_root / str(r_script)).is_file():
+                    errors.append(f"{did}: execution_contract.runner_script not found: {r_script}")
+                if not _is_nonempty_str(s_test):
+                    errors.append(f"{did}: execution_contract.synthetic_test must be non-empty.")
+                elif repo_root is not None and not (repo_root / str(s_test)).is_file():
+                    errors.append(f"{did}: execution_contract.synthetic_test not found: {s_test}")
+                b_seed = exec_c.get("bootstrap_seed")
+                b_reps = exec_c.get("bootstrap_reps")
+                if isinstance(b_seed, bool) or not isinstance(b_seed, int):
+                    errors.append(f"{did}: execution_contract.bootstrap_seed must be an integer.")
+                if isinstance(b_reps, bool) or not isinstance(b_reps, int) or b_reps < 500:
+                    errors.append(f"{did}: execution_contract.bootstrap_reps must be an integer >= 500.")
+                pp_rule = exec_c.get("posterior_predictive_rule")
+                expected_pp = (
+                    "mean_p_across_draws_before_log_score"
+                    if score_family == "binary_nll"
+                    else "log_mean_exp_density_across_draws"
+                )
+                if pp_rule != expected_pp:
+                    errors.append(
+                        f"{did}: execution_contract.posterior_predictive_rule={pp_rule!r} != {expected_pp!r}."
+                    )
 
-    # Verify readiness_summary matches actual counts
+        # Author scientific sign-off gate: ONLY `ready` requires explicit sign-off record
+        if status == "ready":
+            signoff = entry.get("author_signoff")
+            if not isinstance(signoff, Mapping) or signoff.get("signed_off") is not True:
+                errors.append(
+                    f"{did}: status='ready' requires author_signoff.signed_off=true (schema validation != scientific sign-off)."
+                )
+            else:
+                if not _is_nonempty_str(signoff.get("author")) or not _is_nonempty_str(signoff.get("date")):
+                    errors.append(f"{did}: author_signoff requires non-empty author and date.")
+                if signoff.get("prior_access_confirmed") is not True:
+                    errors.append(f"{did}: author_signoff requires prior_access_confirmed=true before confirmatory fitting.")
+
     declared_summary = registry.get("readiness_summary")
     if isinstance(declared_summary, Mapping):
         for k, actual in counts.items():
@@ -356,13 +444,14 @@ def validate_registry(registry: Mapping[str, Any]) -> list[str]:
     return errors
 
 
-def validate_registry_file(path: Path) -> tuple[list[str], dict[str, Any]]:
+def validate_registry_file(path: Path, *, check_paths: bool = True) -> tuple[list[str], dict[str, Any]]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    return validate_registry(data), data
+    repo_root = path.resolve().parents[1] if check_paths else None
+    return validate_registry(data, repo_root=repo_root), data
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate DAIRA-20 v1.1 contract registry.")
+    parser = argparse.ArgumentParser(description="Validate DAIRA-20 v1.1.1 contract registry.")
     parser.add_argument(
         "--registry",
         type=Path,
@@ -370,10 +459,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Path to daira20_registry.json",
     )
     args = parser.parse_args(argv)
-    errors, data = validate_registry_file(args.registry)
+    errors, data = validate_registry_file(args.registry, check_paths=True)
     summary = data.get("readiness_summary", {})
     print(f"Registry : {args.registry}")
-    print(f"Schema   : {data.get('schema_version')} | Status: {data.get('status')}")
+    print(f"Schema   : {data.get('schema_version')} (rev {data.get('contract_revision', '1.1')}) | Status: {data.get('status')}")
     print(
         "Readiness: "
         f"ready={summary.get('ready', 0)}, "

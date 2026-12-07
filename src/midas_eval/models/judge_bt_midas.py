@@ -67,9 +67,12 @@ def build_pairwise_design(
     *,
     judge_col: str = "judge_group",
     self_pref_map: dict[str, set[str]] | None = None,
+    require_style_cols: bool = True,
 ) -> IndexedPairwiseDesign:
     """Standardize decisive pairwise battles (A wins vs B wins) into indexed arrays."""
-    required = {"model_a", "model_b", "y_a_wins", "len_a", "len_b", "fmt_a", "fmt_b"}
+    required = {"model_a", "model_b", "y_a_wins"}
+    if require_style_cols:
+        required |= {"len_a", "len_b", "fmt_a", "fmt_b"}
     missing = required - set(df.columns)
     if missing:
         raise ValueError(f"Pairwise DataFrame missing columns: {sorted(missing)}")
@@ -83,10 +86,17 @@ def build_pairwise_design(
     m_map = {k: i for i, k in enumerate(models)}
     j_map = {k: i for i, k in enumerate(judges)}
 
-    len_a = np.maximum(work["len_a"].to_numpy(dtype=np.float64), 1.0)
-    len_b = np.maximum(work["len_b"].to_numpy(dtype=np.float64), 1.0)
-    delta_log_len = np.log(len_a) - np.log(len_b)
-    delta_fmt = work["fmt_a"].to_numpy(dtype=np.float64) - work["fmt_b"].to_numpy(dtype=np.float64)
+    if {"len_a", "len_b"}.issubset(work.columns):
+        len_a = np.maximum(work["len_a"].to_numpy(dtype=np.float64), 1.0)
+        len_b = np.maximum(work["len_b"].to_numpy(dtype=np.float64), 1.0)
+        delta_log_len = np.log(len_a) - np.log(len_b)
+    else:
+        delta_log_len = np.zeros(len(work), dtype=np.float64)
+
+    if {"fmt_a", "fmt_b"}.issubset(work.columns):
+        delta_fmt = work["fmt_a"].to_numpy(dtype=np.float64) - work["fmt_b"].to_numpy(dtype=np.float64)
+    else:
+        delta_fmt = np.zeros(len(work), dtype=np.float64)
 
     self_sign = np.zeros(len(work), dtype=np.float64)
     if self_pref_map:
@@ -217,6 +227,7 @@ def fit_judge_bt_midas(
     draws: int = 600,
     tune: int = 600,
     chains: int = 4,
+    target_accept: float = 0.90,
     random_seed: int = 20261205,
 ):
     """Fit Bradley-Terry MIDAS via Rust `nutpie` NUTS."""
@@ -237,7 +248,7 @@ def fit_judge_bt_midas(
             chains=chains,
             random_seed=random_seed,
             nuts_sampler="nutpie",
-            target_accept=0.90,
+            target_accept=target_accept,
             progressbar=False,
         )
     return model, idata

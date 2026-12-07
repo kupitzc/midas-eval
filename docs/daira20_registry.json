@@ -5,6 +5,7 @@
   "original_prereg_commit": "d3508d0914fbe0613fd0ea3a52f12b221dbf9d0f",
   "original_prereg_date": "2026-12-07",
   "amendment_version": "1.1",
+  "contract_revision": "1.1.1",
   "amendment_date": "2026-12-07",
   "status": "PROPOSED_AMENDMENT_V1_1_PENDING_SIGNOFF",
   "split_seeds": [101, 202, 303],
@@ -38,6 +39,7 @@
       }
     ],
     "total_runtime_cap_sec": 1500,
+    "attempt1_runtime_cap_rule": "If Attempt 1 hits runtime_cap_sec (600s), terminate immediately with RUNTIME_CAPPED (do not escalate to Attempt 2).",
     "terminal_statuses": ["CONVERGENCE_FAILED", "RUNTIME_CAPPED"]
   },
   "tier2_aggregate_rule": {
@@ -187,23 +189,24 @@
       "blockers": [],
       "source": {
         "urls": [
-          "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/lme4/VerbAgg.csv"
+          "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/cc03c29690889dbe83089f5206e2422db8c3f71f/csv/lme4/VerbAgg.csv"
         ],
         "objects": ["VerbAgg.csv"],
-        "version_or_pin": "vincentarelbundock/Rdatasets@master (lme4::VerbAgg)",
+        "version_or_pin": "vincentarelbundock/Rdatasets@cc03c29690889dbe83089f5206e2422db8c3f71f (2023-08-31)",
+        "immutable_pin": "git:vincentarelbundock/Rdatasets@cc03c29690889dbe83089f5206e2422db8c3f71f:csv/lme4/VerbAgg.csv",
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["id", "item"],
-        "observation_population": "7,584 item responses across 316 persons x 24 verbal aggression items.",
-        "filters": "Complete non-missing rows for id, item, btype, situ, mode, and r2."
+        "observation_population": "Complete 7,584 item responses across 316 persons x 24 verbal aggression items (missing/duplicate (id, item) rows logged and rejected).",
+        "filters": "Require complete non-missing id, item, btype, situ, mode, r2 in {'N','Y'} and unique (id, item) keys."
       },
       "outcome": {
         "name": "r2_binary_endorsement",
         "units": "binary indicator (0='N', 1='Y' as pre-dichotomized in lme4::VerbAgg r2)",
         "type": "binary",
         "likelihood": "bernoulli_or_sufficient_binomial",
-        "threshold_or_tie_rule": "Uses dataset's canonical binary column r2 in {'N','Y'} -> {0,1}; no new threshold invented.",
-        "denominator_rule": "1 response per (person, item) cell."
+        "threshold_or_tie_rule": "Uses dataset canonical binary column r2 in {'N','Y'} -> {0,1}; reject unknown labels loudly.",
+        "denominator_rule": "1 response per unique (person, item) cell."
       },
       "model": {
         "engines": ["A_agent_midas", "design_audit"],
@@ -221,45 +224,45 @@
         },
         "required_extension": null,
         "entities": "id (316 persons mapped to model)",
-        "contexts": "mode (want vs do mapped to scaffold)",
-        "items": "item (24 items mapped to task; btype x situ mapped to task_family)",
+        "contexts": "mode (want vs do mapped to scaffold; nested within item identity, regularized component only)",
+        "items": "item (24 items mapped to task; btype x situ mapped to task_family, nested within item identity)",
         "prediction_time_covariates": ["id", "item", "mode", "btype", "situ"],
-        "transforms": "Constant dummy human_minutes=1.0 (zero horizon slope disabled).",
+        "transforms": "Constant human_minutes=1.0 (centered h=0 so horizon term vanishes); train-derived label index maps used strictly for held-out prediction.",
         "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal priors.",
         "headline_diagnostics_vars": ["mu_acc", "sigma_theta", "sigma_task_acc", "sigma_fam_acc"]
       },
       "estimand": {
-        "primary_estimand": "Held-out response probability P(r2=1 | person, item, mode) under sparse cell observation.",
+        "primary_estimand": "Held-out marginal posterior predictive probability P(r2=1 | person, item, mode) under sparse 20%-observed cell masking (mode/family are regularized item-nested predictive components, not independently identified causal effects).",
         "reference_population": "Masked (person, item) cells across the 316 x 24 VerbAgg matrix.",
         "ranking_semantics": "Person latent trait rank sensitivity under 20% observed sparsity."
       },
       "split": {
         "split_unit": "person_item_cell",
         "grouping_keys": ["id", "item"],
-        "strategy": "random_cell_masking_20_observed_primary_50_secondary",
+        "strategy": "deterministic_outcome_blind_cell_mask_20pct_primary_50pct_secondary",
         "observed_fraction": 0.2,
         "masked_fraction": 0.8,
-        "cutoff_or_mask_rule": "Primary split: 20% of cells observed (train), 80% masked (test), ensuring >=1 observation per person and item; secondary diagnostic split: 50% observed / 50% masked.",
+        "cutoff_or_mask_rule": "Sort unique (id, item) deterministically; seeded RNG picks 1 forced train cell per person and 1 per item (outcome-blind), then fills randomly to nearest-integer target observed count (1,517 for 20% of 7,584; 3,792 for 50% secondary) across split_seeds [101, 202, 303].",
         "split_seeds": [101, 202, 303],
-        "unseen_entity_rule": "Any unseen person or item receives prior mean 0 with full posterior predictive uncertainty.",
+        "unseen_entity_rule": "Forced coverage ensures all persons/items appear in train; if any unseen entity arises in synthetic/irregular inputs, marginalize per-draw from Normal(0, sigma^2).",
         "pair_derivation_rule": "Not applicable (cell-level Bernoulli)."
       },
       "baselines": {
-        "summary_baseline": "Laplace-smoothed unpooled person endorsement rate clipped to [1e-4, 1-1e-4].",
-        "domain_baseline": "Empirical-Bayes L2-penalized 1PL Rasch / additive person + item logistic regression (training-CV tuned penalty).",
-        "smoothing": "Laplace (+1, +2) for summary baseline; L2 regularization selected by inner 5-fold CV on training cells for domain baseline.",
-        "features": ["id", "item", "mode", "btype", "situ"],
-        "training_only_tuning": "All regularization parameters fit strictly on training cells.",
+        "summary_baseline": "Laplace (+1, +2) smoothed unpooled person endorsement rate clipped to [1e-6, 1-1e-6].",
+        "domain_baseline": "L2-penalized 1PL Rasch logistic regression on intercept + person + item indicators (strictly person + item features; finite L2 grid [0.01, 0.1, 1.0, 10.0] tuned by deterministic inner 5-fold CV on training cells only).",
+        "smoothing": "Laplace (+1, +2) for summary baseline; inner-CV L2 grid [0.01, 0.1, 1.0, 10.0] for Rasch domain baseline.",
+        "features": ["id", "item"],
+        "training_only_tuning": "All penalties, intercepts, and label maps fit strictly inside training cells.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "heldout_cell_binary_nll_at_20pct_observed",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "person_item_cell",
-        "aggregation_rule": "Mean binary NLL across masked test cells averaged over 3 split seeds.",
-        "dependence_weighting": "Equal cell weight; paired cluster bootstrap SE over persons.",
-        "uncertainty_method": "Paired cluster bootstrap over persons (95% CI).",
+        "aggregation_rule": "Compute marginal p_bar = mean_s p_i^(s) before log-loss; average cell NLL per seed, then average across split_seeds [101, 202, 303].",
+        "dependence_weighting": "Equal cell weight; paired person-clustered bootstrap resampling the same underlying persons simultaneously across all 3 split seeds.",
+        "uncertainty_method": "Frozen paired person-cluster bootstrap across all 3 seeds (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -268,6 +271,19 @@
           "resolved": true
         },
         "secondary_metrics": ["brier_score", "ece_10bin", "heldout_nll_50pct_observed", "person_rank_spearman"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_q2_verbagg.py",
+        "synthetic_test": "tests/test_daira20_runners_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false
       },
       "survival": {
         "applicable": false,
@@ -291,79 +307,82 @@
       "blockers": [],
       "source": {
         "urls": [
-          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2024/2024-10-01/chess.csv"
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/d54ea404bbf7bfc786c2aada117650a7b86d327b/data/2024/2024-10-01/chess.csv"
         ],
         "objects": ["chess.csv"],
-        "version_or_pin": "rfordatascience/tidytuesday@main (2024-10-01)",
+        "version_or_pin": "rfordatascience/tidytuesday@d54ea404bbf7bfc786c2aada117650a7b86d327b (2024-09-16)",
+        "immutable_pin": "git:rfordatascience/tidytuesday@d54ea404bbf7bfc786c2aada117650a7b86d327b:data/2024/2024-10-01/chess.csv",
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["game_id"],
-        "observation_population": "Decisive rated Lichess games in chess.csv with valid timestamps and player IDs.",
-        "filters": "Restrict primary binary outcome to decisive games (winner in {'white','black'}); log draw count and draw fraction separately; exclude self-play or missing timestamps."
+        "observation_population": "Unique, rated (rated==True), decisive Lichess games with valid start_time <= end_time, player IDs, and parseable time_increment ('base+inc').",
+        "filters": "Require rated==True and unique game_id (deduplicate/reject duplicates explicitly); restrict primary binary outcome to decisive games (winner in {'white','black'}); log draw count and excluded/unrated/post-cutoff training games separately."
       },
       "outcome": {
         "name": "white_wins_decisive",
-        "units": "binary indicator (1=white win, 0=black win)",
+        "units": "binary indicator (1=white win, 0=black win, conditional on decisive games)",
         "type": "binary_pairwise",
         "likelihood": "bernoulli_bradley_terry",
-        "threshold_or_tie_rule": "Draws excluded from primary binary pairwise endpoint and reported in diagnostics; zero silent truncation of ties.",
-        "denominator_rule": "1 outcome per decisive game."
+        "threshold_or_tie_rule": "Draws excluded from primary binary pairwise endpoint and reported in diagnostics; conditional on decisive games (not an all-game 3-way forecast).",
+        "denominator_rule": "1 outcome per unique rated decisive game."
       },
       "model": {
         "engines": ["B_judge_bt_midas"],
         "builder_api": "midas_eval.models.judge_bt_midas.build_pairwise_design + build_judge_bt_midas_model",
         "builder_supported_today": true,
         "builder_config": {
+          "require_style_cols": false,
+          "judge_col": "judge_group",
           "kappa_identifiability": "zero_sum",
+          "include_position_bias": true,
+          "include_style_covariates": false,
+          "include_self_preference": false,
+          "include_judge_temperature": true,
           "model_a": "white_id",
           "model_b": "black_id",
-          "judge_id": "time_control_bucket (bullet/blitz/rapid/classical derived from increment_code)",
-          "pos_sign": "+1.0 (White first-move advantage)",
-          "len_diff": "0.0 (unused)",
-          "fmt_diff": "0.0 (unused)",
-          "self_pref_sign": "0.0 (unused)"
+          "judge_group_source": "time_increment parsed to Lichess estimated duration = base*60 + 40*inc -> bullet (<180s), blitz (<480s), rapid (<1500s), classical (>=1500s)"
         },
         "required_extension": null,
-        "entities": "player_id (white_id, black_id)",
-        "contexts": "time_control_bucket (mapped to judge_id sharpness kappa)",
+        "entities": "player_id (white_id as A, black_id as B)",
+        "contexts": "time_control_bucket (mapped to judge_group sharpness kappa and White-as-A slot intercept beta_pos)",
         "items": "none (pairwise games)",
-        "prediction_time_covariates": ["white_id", "black_id", "increment_code"],
-        "transforms": "Time control bucketed strictly from pre-game increment_code; player ratings NOT used by MIDAS (reserved for domain baseline).",
-        "priors": "Default judge_bt_midas priors with zero_sum log_kappa_raw.",
+        "prediction_time_covariates": ["white_id", "black_id", "time_increment"],
+        "transforms": "Parse upstream column `time_increment` strictly ('<base>+<inc>', fail-fast on invalid values); player ratings NOT used by MIDAS or equal-info frozen BT comparator.",
+        "priors": "Default judge_bt_midas priors with zero_sum log_kappa_raw and style/self terms disabled.",
         "headline_diagnostics_vars": ["sigma_theta", "beta_pos", "kappa_judge"]
       },
       "estimand": {
-        "primary_estimand": "Chronological out-of-sample P(White wins | White player, Black player, time control) among decisive games.",
-        "reference_population": "Final 30% of decisive games ordered by start_time.",
-        "ranking_semantics": "Static latent player strength sensitivity vs. pre-game Lichess Glicko-2 rating."
+        "primary_estimand": "Chronological out-of-sample marginal posterior predictive P(White wins | White player, Black player, time control) conditional on decisive rated games.",
+        "reference_population": "Final 30% of unique rated decisive games ordered by (start_time, game_id).",
+        "ranking_semantics": "Static frozen-history latent player strength sensitivity vs. pre-game Lichess rating."
       },
       "split": {
         "split_unit": "game",
         "grouping_keys": ["game_id"],
-        "strategy": "chronological_70_30",
+        "strategy": "single_chronological_70_30_information_time_cutoff",
         "observed_fraction": 0.7,
         "masked_fraction": 0.3,
-        "cutoff_or_mask_rule": "Sort decisive games strictly by start_time; earliest 70% train, latest 30% test (no future games in train).",
-        "split_seeds": [101, 202, 303],
-        "unseen_entity_rule": "Unseen players in test receive prior distribution theta ~ Normal(0, sigma_theta^2) integrated via posterior draws.",
-        "pair_derivation_rule": "Each game is already an atomic pair assigned directly to train or test before design construction."
+        "cutoff_or_mask_rule": "Sort unique rated decisive games by (start_time, game_id); define cutoff at the 70th-percentile start_time. Test set = games with start_time > cutoff (ties broken by deterministic game_id order); training set = games with start_time <= cutoff AND end_time <= cutoff (games finishing after cutoff excluded from training to prevent future-outcome leakage).",
+        "split_seeds": [101],
+        "unseen_entity_rule": "Unseen players marginalized per posterior draw via Normal(0, sigma_theta_s^2); unseen judge_group marginalized via log_kappa ~ Normal(0, 0.7^2) and beta_pos ~ Normal(0, 0.5^2).",
+        "pair_derivation_rule": "Each game is an atomic pair assigned directly by chronological cutoff before design construction."
       },
       "baselines": {
-        "summary_baseline": "Laplace-smoothed training win rate difference logistic / raw player win-rate heuristic.",
-        "domain_baseline": "Pre-game Lichess Glicko-2 rating difference logistic model: logit(p) = b0 + b1 * (white_rating - black_rating) fit on training games only.",
-        "smoothing": "Laplace (+1, +2) on summary win rates; unpenalized/weak L2 logistic for Glicko-2 baseline.",
-        "features": ["white_rating", "black_rating", "increment_code"],
-        "training_only_tuning": "All logistic coefficients fit strictly on earliest 70% training games.",
+        "summary_baseline": "Laplace (+1, +2) training win-rate difference logistic: logit(p) = b0 + b1 * (logit(w_rate_white) - logit(w_rate_black)) fitted strictly on training games.",
+        "domain_baseline": "Equal-information frozen-history L2 Bradley-Terry logistic (White intercept + player skills, L2 grid [0.01, 0.1, 1.0, 10.0] via chronological inner split on training games only); PLUS separately reported richer-information operational reference using pre-game Lichess ratings (white_rating - black_rating).",
+        "smoothing": "Laplace (+1, +2) for summary win rate; training-only L2 grid for equal-info frozen BT baseline.",
+        "features": ["white_id", "black_id", "time_increment", "white_rating (richer-info ref only)", "black_rating (richer-info ref only)"],
+        "training_only_tuning": "All coefficients and penalties fit strictly on training games with end_time <= cutoff.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "chronological_oos_decisive_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "game",
-        "aggregation_rule": "Mean binary NLL over the chronological 30% test set (single chronological split; repeated across 3 sampler/bootstrap seeds for MC/CI stability).",
-        "dependence_weighting": "Equal game weight; paired cluster bootstrap over player pairs/days.",
-        "uncertainty_method": "Paired bootstrap over chronological test games (95% CI).",
+        "aggregation_rule": "Compute marginal p_bar = mean_s p_i^(s) before log-loss across all test games on identical decisive-game mask.",
+        "dependence_weighting": "Equal game weight; paired temporal-block bootstrap over 20 contiguous chronological test blocks.",
+        "uncertainty_method": "Frozen paired temporal-block bootstrap over 20 chronological blocks (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -371,7 +390,20 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["brier_score", "ece_10bin", "seen_both_players_subset_nll", "draw_rate_diagnostic"]
+        "secondary_metrics": ["richer_info_glicko_rating_baseline_nll", "brier_score", "ece_10bin", "seen_both_players_subset_nll", "draw_rate_diagnostic"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_q3_lichess.py",
+        "synthetic_test": "tests/test_daira20_runners_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false
       },
       "survival": {
         "applicable": false,
@@ -588,25 +620,26 @@
       "blockers": [],
       "source": {
         "urls": ["https://data.mendeley.com/datasets/83rthbp8ys/2"],
-        "objects": ["GRISELDA_dataset (Cipriani 2018 Mendeley v2 primary response arm table)"],
-        "version_or_pin": "DOI 10.17632/83rthbp8ys.2 (version 2)",
+        "objects": ["Cipriani et al_GRISELDA_Lancet 2018_Open data.xlsx"],
+        "version_or_pin": "DOI 10.17632/83rthbp8ys.2 (Mendeley v2, file_id=8bd604c3-6b8f-4d32-a904-5e191a80b859, 189027 B)",
+        "immutable_pin": "doi:10.17632/83rthbp8ys.2/file:8bd604c3-6b8f-4d32-a904-5e191a80b859/Cipriani et al_GRISELDA_Lancet 2018_Open data.xlsx",
         "access_type": "public_open_repository",
         "verified_accessible": true,
         "join_keys": ["StudyID", "Drug"],
-        "observation_population": "Randomized trial arms with non-missing responders (r) and randomized sample size (n > 0) across the 21 antidepressants + placebo.",
-        "filters": "Exclude arms missing responder count or sample size (n <= 0) or with r > n; run design.py connectedness audit on Drug x StudyID."
+        "observation_population": "Multi-arm randomized acute antidepressant trial arms with exact integer responders (0 <= r <= n, n > 0); repeated same-drug multi-dose arms within one trial pooled deterministically by summing (r, n) and logged before splitting.",
+        "filters": "Reject negative, non-integer, or r > n counts loudly; exclude single-arm trials from test eligibility (kept in train if valid, logged); audit Drug x StudyID bipartite connectedness per training fold via design.audit_entity_item_graph()."
       },
       "outcome": {
-        "name": "acute_treatment_response_binomial",
-        "units": "binomial responder count r out of n randomized patients per trial arm",
+        "name": "acute_treatment_response_marginal_patient_binary",
+        "units": "exact integer responder count r out of n randomized patients per trial arm",
         "type": "binary",
         "likelihood": "sufficient_binomial",
-        "threshold_or_tie_rule": "Uses published acute-response definition from Cipriani et al. (2018); expanded to binary patient trials and collapsed via use_binomial_aggregation=True.",
-        "denominator_rule": "Exact per-arm patient denominator n preserved (never unit-weighted arm averages)."
+        "threshold_or_tie_rule": "Uses published acute-response count (r, n) from Cipriani et al. (2018); expanded only inside training arms for use_binomial_aggregation=True (never splitting pseudo-patients across train/test).",
+        "denominator_rule": "Exact per-arm patient denominator n preserved; primary score is patient-weighted marginal binary NLL (NOT joint Binomial count NLL/n)."
       },
       "model": {
         "engines": ["A_agent_midas", "design_audit"],
-        "builder_api": "midas_eval.design.build_agent_design + midas_eval.models.agent_midas.build_agent_midas_model",
+        "builder_api": "midas_eval.design.build_agent_design + midas_eval.design.audit_entity_item_graph + midas_eval.models.agent_midas.build_agent_midas_model",
         "builder_supported_today": true,
         "builder_config": {
           "include_compute_submodel": false,
@@ -623,42 +656,42 @@
         "contexts": "single context ('rct')",
         "items": "StudyID (RCT baseline intercept mapped to task)",
         "prediction_time_covariates": ["Drug", "StudyID"],
-        "transforms": "Arm counts (r, n) expanded cleanly to binary rows then aggregated exactly by use_binomial_aggregation=True.",
+        "transforms": "Pool repeated multi-dose arms of identical (StudyID, Drug) before splitting; expand training arms only to exact binary rows collapsed by use_binomial_aggregation=True; audit Drug x StudyID graph per fold.",
         "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal priors on drug log-odds and study baseline intercepts.",
         "headline_diagnostics_vars": ["mu_acc", "theta", "sigma_theta", "sigma_task_acc"]
       },
       "estimand": {
-        "primary_estimand": "Arm-completion predictive probability P(response | Drug, StudyID) for a held-out arm within an observed multi-arm trial (explicitly distinct from unseen-trial baseline prediction).",
-        "reference_population": "Held-out trial arms from trials with >=2 arms (so StudyID retains >=1 training arm).",
-        "ranking_semantics": "Drug log-odds ranking sensitivity compared against published Cipriani et al. (2018) random-effects NMA odds ratios."
+        "primary_estimand": "Within-trial missing-arm marginal patient response probability P(response=1 | Drug, StudyID) for held-out arms in observed multi-arm trials (explicitly distinct from unseen-trial prediction or clinical treatment advice).",
+        "reference_population": "Eligible held-out trial arms from trials with >=2 arms and drugs with >=2 arms (so both StudyID and Drug remain observed in train).",
+        "ranking_semantics": "Drug log-odds descriptive sensitivity compared against published Cipriani et al. (2018) NMA odds ratios (descriptive reference only, not independent prospective validation)."
       },
       "split": {
         "split_unit": "trial_arm",
         "grouping_keys": ["StudyID", "Drug"],
-        "strategy": "5fold_within_trial_arm_completion",
+        "strategy": "deterministic_5fold_within_trial_arm_completion",
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
-        "cutoff_or_mask_rule": "Assign at most 1 arm per trial to test in each fold (5-fold arm-completion holdout) so every test arm's StudyID and Drug appear in train.",
+        "cutoff_or_mask_rule": "Deterministically assign eligible arms across 5 folds using seeded sorted keys so every fold retains >=1 training arm per trial (handling singletons, >5-arm trials, and rare drugs explicitly and logging all ineligible/excluded arms and patient denominators).",
         "split_seeds": [101, 202, 303],
-        "unseen_entity_rule": "Unseen StudyIDs are excluded from arm-completion test folds and analyzed only as a separate unseen-trial sensitivity diagnostic.",
-        "pair_derivation_rule": "Not applicable (arm-level binomial likelihood)."
+        "unseen_entity_rule": "Test eligibility requires both StudyID and Drug in train; any disconnected Drug x StudyID component is flagged by audit_entity_item_graph() and reported explicitly.",
+        "pair_derivation_rule": "Not applicable (arm-level exact binomial likelihood)."
       },
       "baselines": {
-        "summary_baseline": "Raw pooled response rate per drug across training arms (ignoring trial baseline heterogeneity).",
-        "domain_baseline": "Frequentist/Empirical-Bayes contrast-based additive Drug + StudyID logistic NMA baseline fit on training arms.",
-        "smoothing": "Laplace (+1, +2) on summary drug rate; weak ridge (1e-3) on baseline NMA if separation occurs.",
+        "summary_baseline": "Laplace (+1, +2) raw pooled patient response rate per drug across training arms (ignoring trial baseline heterogeneity).",
+        "domain_baseline": "Arm-based additive Drug + StudyID ridge logistic regression weighted by exact patient counts (r, n-r), L2 grid [0.01, 0.1, 1.0, 10.0] selected via deterministic inner arm-completion CV on training arms only.",
+        "smoothing": "Laplace (+1, +2) on summary drug rate; fixed L2 ridge grid [0.01, 0.1, 1.0, 10.0] handling separation in arm-based logistic comparator.",
         "features": ["Drug", "StudyID"],
-        "training_only_tuning": "All parameters estimated strictly on training arms.",
+        "training_only_tuning": "All parameters and ridge penalties fit strictly on training arms.",
         "resource_budget_sec": 1500
       },
       "scoring": {
-        "primary_endpoint": "heldout_patient_weighted_arm_binary_nll",
+        "primary_endpoint": "heldout_marginal_patient_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll_per_patient",
+        "primary_score": "patient_weighted_marginal_binary_nll",
         "scoring_unit": "patient_within_heldout_arm",
-        "aggregation_rule": "Total held-out binomial negative log-likelihood divided by total held-out patients sum(n_arm), averaged across 5 folds x 3 seeds.",
-        "dependence_weighting": "Patient-weighted (exact binomial denominator); paired cluster bootstrap SE over StudyID.",
-        "uncertainty_method": "Paired cluster bootstrap over trials (95% CI).",
+        "aggregation_rule": "pbar_a = mean_s p_a^(s); L_seed = -sum_a [r_a*log(pbar_a) + (n_a-r_a)*log(1-pbar_a)] / sum_a n_a pooled across all 5 test folds per seed, then averaged across split_seeds [101, 202, 303]. Joint Binomial count density reported strictly as secondary absolute delta_lpd.",
+        "dependence_weighting": "Patient-weighted marginal binary NLL; paired trial-cluster bootstrap resampling identical StudyIDs across all 3 seeds.",
+        "uncertainty_method": "Frozen paired trial-cluster bootstrap over StudyID across all 3 seeds (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -666,7 +699,20 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["spearman_vs_cipriani2018_or", "brier_score", "design_connectedness_components"]
+        "secondary_metrics": ["joint_binomial_count_delta_lpd_nats_per_arm", "spearman_vs_cipriani2018_or_descriptive", "brier_score", "drug_study_bipartite_components"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_q6_cipriani.py",
+        "synthetic_test": "tests/test_daira20_runners_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false
       },
       "survival": {
         "applicable": false,
@@ -1281,78 +1327,82 @@
       "blockers": [],
       "source": {
         "urls": [
-          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-05-17/eurovision.csv",
-          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-05-17/eurovision-votes.csv"
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/da166df8840a64349af9ddec717bdc0214a502bc/data/2022/2022-05-17/eurovision.csv",
+          "https://raw.githubusercontent.com/rfordatascience/tidytuesday/da166df8840a64349af9ddec717bdc0214a502bc/data/2022/2022-05-17/eurovision-votes.csv"
         ],
         "objects": ["eurovision.csv", "eurovision-votes.csv"],
-        "version_or_pin": "rfordatascience/tidytuesday@main (2022-05-17)",
+        "version_or_pin": "rfordatascience/tidytuesday@da166df8840a64349af9ddec717bdc0214a502bc (2022-05-16)",
+        "immutable_pin": "git:rfordatascience/tidytuesday@da166df8840a64349af9ddec717bdc0214a502bc:data/2022/2022-05-17/{eurovision.csv,eurovision-votes.csv}",
         "access_type": "public_direct_csv",
         "verified_accessible": true,
-        "join_keys": ["year", "round/section", "to_country (entry)", "from_country (voter)", "jury_or_televoting"],
-        "observation_population": "Post-2016 split-voting era (2016-2022) Eurovision Grand Final jury and televote ballots joined to entry running order.",
-        "filters": "Freeze era to 2016-2022 Grand Final (when Jury 'J' and Televote 'T' are reported separately); exclude self-votes (from_country == to_country) and missing running order."
+        "join_keys": ["year", "section ('grand-final') <-> semi_final ('f')", "artist_country <-> to_country"],
+        "observation_population": "Post-2016 split-voting era Eurovision Grand Final jury ('J') and televote ('T') complete eligible ballots in the shared overlap era (2016-2019 per upstream data.world 1975-2019 vote table metadata; exact observed overlap logged).",
+        "filters": "Normalize Grand Final rows across eurovision.csv (section=='grand-final') and eurovision-votes.csv (semi_final=='f'); drop/log duplicate rows flagged by `duplicate` or repeated (year, semi_final, jury_or_televoting, from_country, to_country); exclude self-votes (from_country==to_country); fill structural 0 points only for eligible competing finalists on observed ballots (never fabricating missing ballots)."
       },
       "outcome": {
         "name": "voter_pairwise_song_preference",
-        "units": "binary indicator (1=voter awarded strictly more points to country A than country B within same year x channel, 0=fewer)",
+        "units": "binary indicator (1=voter awarded strictly more points to entry A than entry B within same ballot, 0=fewer)",
         "type": "binary_pairwise",
-        "likelihood": "bernoulli_bradley_terry",
-        "threshold_or_tie_rule": "Zero-point vs zero-point and equal-point ties excluded prior to pairwise coding and logged; never truncated to 0.",
-        "denominator_rule": "1 comparison per non-tied (year, channel, from_country, entry_A < entry_B) pair."
+        "likelihood": "composite_bernoulli_bradley_terry",
+        "threshold_or_tie_rule": "Equal-point and 0-vs-0 ties excluded prior to binary coding and logged; canonical entry orientation (entry_A < entry_B lexicographically) with model strictly invariant under (A,B) swap and y -> 1-y.",
+        "denominator_rule": "1 comparison per non-tied (ballot, entry_A < entry_B) pair (explicit composite likelihood; ballot-level clustering & ballot-equal-weighted sensitivity reported)."
       },
       "model": {
-        "engines": ["B_judge_bt_midas", "D_unified_manifold"],
-        "builder_api": "midas_eval.models.judge_bt_midas.build_judge_bt_midas_model (primary) + midas_eval.models.unified_manifold.build_unified_manifold_model (secondary 2-context Jury vs Televote top-10 binary transfer)",
+        "engines": ["B_judge_bt_midas"],
+        "builder_api": "midas_eval.models.judge_bt_midas.build_pairwise_design + build_judge_bt_midas_model",
         "builder_supported_today": true,
         "builder_config": {
+          "require_style_cols": false,
+          "judge_col": "jury_or_televoting",
           "kappa_identifiability": "zero_sum",
-          "model_a": "entry_A (country_year)",
-          "model_b": "entry_B (country_year)",
-          "judge_id": "jury_or_televoting_x_region_or_channel",
-          "pos_sign": "(running_order_A - running_order_B) / 10.0",
-          "self_pref_sign": "1[neighbor_or_bloc_A] - 1[neighbor_or_bloc_B] (fixed pre-declared geographic border indicator or 0 if omitted)"
+          "include_position_bias": false,
+          "include_style_covariates": false,
+          "include_self_preference": false,
+          "include_judge_temperature": true,
+          "model_a": "entry_A (year::artist_country)",
+          "model_b": "entry_B (year::artist_country)"
         },
         "required_extension": null,
-        "entities": "country_year entry (and country across years in secondary 2-context Jury/Televote manifold)",
-        "contexts": "2 channels: Jury ('J') vs Televote ('T')",
-        "items": "year x from_country ballot",
-        "prediction_time_covariates": ["running_order", "jury_or_televoting", "host_city_country"],
-        "transforms": "Running order scaled by /10; source ballots split by contest year before pairwise expansion.",
-        "priors": "Default judge_bt_midas priors with kappa_identifiability='zero_sum'.",
-        "headline_diagnostics_vars": ["sigma_theta", "beta_pos", "kappa_judge"]
+        "entities": "entry (year::artist_country)",
+        "contexts": "2 channels: Jury ('J') vs Televote ('T') mapped to judge_col='jury_or_televoting'",
+        "items": "whole ballot (year, from_country, jury_or_televoting)",
+        "prediction_time_covariates": ["entry_A", "entry_B", "jury_or_televoting"],
+        "transforms": "Narrowed primary per author decision (v1.1.1): disables slot intercept and omits non-identified running-order/geography covariates (running order & cross-year country transfer are strictly exploratory).",
+        "priors": "Default judge_bt_midas priors with zero_sum log_kappa_raw and position/style/self terms disabled.",
+        "headline_diagnostics_vars": ["sigma_theta", "kappa_judge"]
       },
       "estimand": {
-        "primary_estimand": "Out-of-sample pairwise ballot preference probability within held-out voting countries (within-contest panel split) and running-order effect beta_pos.",
-        "reference_population": "2016-2022 Eurovision Grand Final jury and televote ballots.",
-        "ranking_semantics": "Running-order-adjusted song ranking sensitivity vs. raw summed Eurovision points."
+        "primary_estimand": "Out-of-sample within-contest whole-ballot pairwise preference probability with entry skills and Jury-vs-Televote channel sharpness.",
+        "reference_population": "Held-out complete ballots across the shared 2016-2019 Grand Final split-voting era.",
+        "ranking_semantics": "Channel-sharpness-weighted entry ranking sensitivity vs. raw summed Eurovision points (explicitly NOT running-order-corrected causal rank)."
       },
       "split": {
         "split_unit": "ballot (year, from_country, jury_or_televoting)",
         "grouping_keys": ["year", "from_country", "jury_or_televoting"],
-        "strategy": "source_level_5fold_ballot_holdout",
+        "strategy": "source_level_5fold_whole_ballot_holdout",
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
-        "cutoff_or_mask_rule": "Assign complete voting ballots (year, from_country, channel) to 5 folds BEFORE expanding to pairs so entries are observed across training ballots and derived pairs never cross folds; chronological last-2-contests split reserved for secondary country-level Jury/Televote manifold.",
+        "cutoff_or_mask_rule": "Assign complete source ballots (year, from_country, jury_or_televoting) to 5 folds stratified by (year, jury_or_televoting) BEFORE expanding to pairs; every entry appears in training ballots and derived pairs never cross folds.",
         "split_seeds": [101, 202, 303],
-        "unseen_entity_rule": "Unseen voting countries use pooled channel sharpness kappa.",
-        "pair_derivation_rule": "Strict ballot-level split enforced by assert_pairs_respect_source_split."
+        "unseen_entity_rule": "Any unseen entry marginalized per posterior draw via Normal(0, sigma_theta_s^2); both channels ('J','T') present in all training folds.",
+        "pair_derivation_rule": "Strict whole-ballot split enforced by assert_pairs_respect_source_split before expansion."
       },
       "baselines": {
-        "summary_baseline": "Naive pairwise prediction from training-ballot raw total points difference.",
-        "domain_baseline": "Unadjusted Bradley-Terry (theta_A - theta_B without running-order position bias or channel sharpness).",
-        "smoothing": "Training-only calibration intercept/slope for summary points baseline.",
-        "features": ["to_country", "running_order", "jury_or_televoting"],
-        "training_only_tuning": "All parameters fit strictly on training ballots.",
+        "summary_baseline": "Training-ballot raw total points difference logistic: logit(p) = b1 * (pts_train_A - pts_train_B) with zero intercept (orientation-invariant) fitted strictly on training ballots.",
+        "domain_baseline": "Unadjusted orientation-invariant Bradley-Terry (theta_A - theta_B without Jury-vs-Televote channel sharpness kappa; L2 grid [0.01, 0.1, 1.0, 10.0] tuned via inner whole-ballot CV on training ballots only).",
+        "smoothing": "Training-only inner-CV L2 tuning for unadjusted BT; zero-intercept single slope for raw-points baseline.",
+        "features": ["entry_A", "entry_B", "jury_or_televoting (MIDAS only)"],
+        "training_only_tuning": "All points totals, slopes, and skills computed strictly from training ballots.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "heldout_ballot_pairwise_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "pairwise_comparison_clustered_by_ballot",
-        "aggregation_rule": "Mean binary NLL across held-out ballot pairs averaged over 5 folds x 3 seeds.",
-        "dependence_weighting": "Ballot-equal-weighted sensitivity + paired cluster bootstrap over ballots.",
-        "uncertainty_method": "Paired cluster bootstrap over ballots (95% CI).",
+        "aggregation_rule": "Compute marginal p_bar = mean_s p_i^(s) before log-loss; pool held-out pairs per seed then average across split_seeds [101, 202, 303]; report ballot-equal-weighted NLL alongside pair-weighted primary.",
+        "dependence_weighting": "Explicit composite likelihood; ballot-equal-weighted NLL reported as preregistered sensitivity and paired bootstrap resamples whole ballots across all 3 seeds.",
+        "uncertainty_method": "Frozen paired whole-ballot cluster bootstrap across all 3 seeds (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -1360,7 +1410,20 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["jury_vs_televote_manifold_rho", "beta_pos_posterior", "top5_ranking_sensitivity"]
+        "secondary_metrics": ["ballot_equal_weighted_binary_nll", "kappa_jury_vs_televote_ratio", "top5_ranking_sensitivity"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_u3_eurovision.py",
+        "synthetic_test": "tests/test_daira20_runners_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false
       },
       "survival": {
         "applicable": false,
