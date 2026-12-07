@@ -15,7 +15,7 @@ This case study tests `midas-eval` on a completely different domain: **12,148 Ma
 |---|---|
 | **Match likelihood to the physical DGP** | Replace binary win/loss Bradley–Terry (`M0`) with a 4-outcome Negative Binomial **latent score generator** (`M1`) separating **Innings 1–5 (Starter)** from **Late Innings (Bullpen)** |
 | **Handle censoring without collider bias** | Winning home teams skip the bottom of the 9th (~4.5% run truncation); modeling **Home Innings 6–8 vs. Away Innings 6–9** with exact exposure removes walk-off censoring cleanly |
-| **Coupled LKJ-Cholesky latent manifolds** | Jointly couple Team Offense and Team Bullpen/Defense ($`\rho_{\text{off,bp}} \approx +0.72\text{–}0.76`$) while isolating zero-sum ballpark run factors |
+| **Coupled LKJ-Cholesky latent manifolds** | Jointly couple Team Offense and Team Bullpen/Defense ($`\rho_{\text{off,bp}} \approx +0.72\text{ to }+0.76`$) while isolating zero-sum ballpark run factors |
 | **Pre-fit integrity auditing & zero ghost parameters** | Verify schedule and pitcher-by-team connectedness; drop corrupted single-book scraper quotes (`164` opening, `771` closing) and `15` score mismatches; eliminate 1-season pitcher collinearity ridges |
 | **Judge-BT sharpness calibration** | Treat the 6 sportsbooks as noisy judges with chronologically calibrated temperature ($`\kappa_b`$) and cross-book dispersion |
 | **Posterior decision gating before committing resources** | Gate bets on posterior expected value $`P(\text{EV} > 0 \mid \text{data}) \ge 1 - \alpha`$ and quantify required bankroll via Monte Carlo drawdown math *before* risking a dollar |
@@ -39,7 +39,7 @@ To prevent hindsight leakage, **2021** (`2,429` games) serves strictly as warm-u
 ### M0: Classic Hierarchical Bradley–Terry Team × Starting Pitcher (`build_bt_matchup_model`)
 
 ```math
-\operatorname{logit}\, P(Y_g = 1) = \beta_{\text{home}} + (\theta_{h[g], p[g]} - \theta_{a[g], p[g]}) + (\phi_{sp_h[g], s[g]} - \phi_{sp_a[g], s[g]})
+\text{logit}\, P(Y_g = 1) = \beta_{\text{home}} + (\theta_{h[g], p[g]} - \theta_{a[g], p[g]}) + (\phi_{sp_h[g], s[g]} - \phi_{sp_a[g], s[g]})
 ```
 
 with zero-sum franchise baselines + orthogonal half-season deviations, and ridge-free starting pitcher skill (career baseline plus within-pitcher zero-centered season deviations allocated strictly to pitchers active in `≥ 2` seasons within the training window).
@@ -51,13 +51,13 @@ with zero-sum franchise baselines + orthogonal half-season deviations, and ridge
 ```
 
 ```math
-\log \mu^{\text{LT}}_{H,g} = \mu_{\text{LT}} + \beta^{\text{LT}}_{\text{home}} + \alpha^{\text{off}}_{h,p} - \delta^{\text{bp}}_{a,p} + \gamma^{\text{park}}_v + \log(E^{\text{6--8}}_{H,g}/3)
+\log \mu^{\text{LT}}_{H,g} = \mu_{\text{LT}} + \beta^{\text{LT}}_{\text{home}} + \alpha^{\text{off}}_{h,p} - \delta^{\text{bp}}_{a,p} + \gamma^{\text{park}}_v + \log(E^{\text{6-8}}_{H,g}/3)
 ```
 
 (and symmetrically for away runs over Innings 1–5 and complete Innings 6–9 with fixed `4`-inning exposure), with $`(\alpha^{\text{off}}_t, \delta^{\text{bp}}_t) \sim \mathcal{N}_2(\mathbf{0}, \Sigma_{\text{team}})`$ via LKJ-Cholesky covariance and overdispersed Negative Binomial run likelihoods. Out-of-sample win probabilities are derived directly via exact analytical discrete NegBin convolution over symmetric 9-inning expected runs (`nb_win_prob_exact`)—no ad-hoc calibration parameters.
 
 - **Synthetic Ground-Truth Recovery (`4,800` simulated games, 4 chains × 400 draws in `nutpie`):** `0` divergences, $`\max \hat{R} = 1.013`$; Spearman rank recovery of **`0.855`** (Team Offense, `86.7%` CrI90), **`0.775`** (Bullpen, `90.0%` CrI90), **`0.801`** (Starting Pitcher Career, `91.1%` CrI90), and **`0.752`** (Ballpark, `83.3%` CrI90); accurate dispersion (`3.03` vs. `3.20`, `1.99` vs. `2.00`) and LKJ correlation (`0.43` vs. `0.55`).
-- **Real MLB Physics & Convergence (`80` total MCMC fits across `40` blocks):** **`0` divergences across all 80 models** (`M1` $`\max \hat{R} \le 1.029`$). Stripping out bullpen innings **boosted latent starting-pitcher standard deviation `2.6×`** ($`\sigma_{\text{sp}}`$: `0.0535` on full-game runs → `0.1371` on F5 runs), while real team offense and bullpen skill coupled strongly ($`\rho_{\text{off,bp}} \approx +0.72\text{–}0.76`$).
+- **Real MLB Physics & Convergence (`80` total MCMC fits across `40` blocks):** **`0` divergences across all 80 models** (`M1` $`\max \hat{R} \le 1.029`$). Stripping out bullpen innings **boosted latent starting-pitcher standard deviation `2.6×`** ($`\sigma_{\text{sp}}`$: `0.0535` on full-game runs → `0.1371` on F5 runs), while real team offense and bullpen skill coupled strongly ($`\rho_{\text{off,bp}} \approx +0.72\text{ to }+0.76`$).
 
 ---
 
@@ -74,7 +74,7 @@ with zero-sum franchise baselines + orthogonal half-season deviations, and ridge
 | **`B_CloseMkt_Cons`** (Vig-Free Closing Consensus) | **`0.67372`** | **`0.24045`** | `-0.00505` vs. `M1` (`SE 0.00128`, `z = -3.94`) |
 
 1. **The generative score upgrade is real:** Modeling F5 + Bullpen runs beat binary Bradley–Terry decisively (`z = -2.15`), recovered **`70.9%`** of the closing market's log-loss gain over base rate, and correlated **`r = 0.645`** with sportsbook closing Over/Under run totals—using zero market, Statcast, lineup, injury, or weather data.
-2. **Modern sportsbooks price a clean `0.005` log-loss moat above pure historical latent skill:** In a strictly out-of-sample Bayesian residual regression (`M2`: $`\operatorname{logit} p = \beta_0 + \kappa_{\text{mkt}} \operatorname{logit} p_{\text{mkt}} + \beta_{\text{MIDAS}}(\operatorname{logit} p_{\text{M1}} - \operatorname{logit} p_{\text{mkt}})`$), incremental latent-skill weight is indistinguishable from zero: $`\beta_{\text{MIDAS}} = +0.045 \pm 0.123`$ (`90% CI [-0.157, +0.249]`, $`P(>0) = 0.644`$) beyond opening lines and `+0.060 ± 0.115` ($`P(>0) = 0.698`$) beyond closing lines.
+2. **Modern sportsbooks price a clean `0.005` log-loss moat above pure historical latent skill:** In a strictly out-of-sample Bayesian residual regression (`M2`: $`\text{logit}\, p = \beta_0 + \kappa_{\text{mkt}} \text{logit}\, p_{\text{mkt}} + \beta_{\text{MIDAS}}(\text{logit}\, p_{\text{M1}} - \text{logit}\, p_{\text{mkt}})`$), incremental latent-skill weight is indistinguishable from zero: $`\beta_{\text{MIDAS}} = +0.045 \pm 0.123`$ (`90% CI [-0.157, +0.249]`, $`P(>0) = 0.644`$) beyond opening lines and `+0.060 ± 0.115` ($`P(>0) = 0.698`$) beyond closing lines.
 
 ---
 
