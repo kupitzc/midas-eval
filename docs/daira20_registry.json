@@ -1,0 +1,234 @@
+{
+  "study_id": "DAIRA-20",
+  "title": "Pre-Registered Domain-Agnostic Inference Robustness Audit of midas-eval",
+  "preregistered_date": "2026-12-07",
+  "status": "FROZEN_PRE_FIT",
+  "seeds": [101, 202, 303],
+  "convergence_gate": {
+    "max_rhat": 1.02,
+    "min_ess": 200,
+    "max_divergences": 0
+  },
+  "domains": [
+    {
+      "id": "Q1",
+      "tier": "quant_mature",
+      "wave": 1,
+      "field": "Cognitive Psychophysics / Decision Neuroscience",
+      "dataset": "Cavanagh et al. (2011) Conflict RT + Choice",
+      "source_url": "https://raw.githubusercontent.com/hddm-devs/hddm/master/hddm/examples/cavanagh_theta_nn.csv",
+      "engines": ["C_wiener_fpt"],
+      "primary_metric": "joint_rt_choice_loglik",
+      "holdout": "5fold_within_subject"
+    },
+    {
+      "id": "Q2",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Educational & Psychological Psychometrics (IRT)",
+      "dataset": "Verbal Aggression (lme4::VerbAgg)",
+      "source_url": "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/lme4/VerbAgg.csv",
+      "engines": ["A_agent_midas", "design_audit"],
+      "primary_metric": "heldout_log_loss_20_50_sparse",
+      "holdout": "random_cell_masking_20_50"
+    },
+    {
+      "id": "Q3",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Competitive Chess Rating Theory (Elo / Glicko)",
+      "dataset": "Lichess Open Games (TidyTuesday 2024-10-01)",
+      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2024/2024-10-01/chess.csv",
+      "engines": ["B_judge_bt_midas"],
+      "primary_metric": "chronological_oos_log_loss",
+      "holdout": "chronological_70_30"
+    },
+    {
+      "id": "Q4",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Multi-Surface Professional Tennis Analytics",
+      "dataset": "ATP Tour Matches 2022-2024 (Hard / Clay / Grass)",
+      "source_url": "https://github.com/Kadantte/tennis_atp",
+      "engines": ["B_judge_bt_midas", "D_unified_manifold"],
+      "primary_metric": "oos_log_loss_and_grass_zero_shot_mae",
+      "holdout": "chronological_2024_plus_grass_mask"
+    },
+    {
+      "id": "Q5",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Clinical Biostatistics & Hospital Survival Analysis",
+      "dataset": "SUPPORT2 Critically Ill Patients (UCI 880)",
+      "source_url": "https://raw.githubusercontent.com/sahirbhatnagar/sail/master/manuscript/raw_data/support2.csv",
+      "engines": ["A_agent_midas_censored"],
+      "primary_metric": "mortality_log_loss_and_censored_time_ll",
+      "holdout": "stratified_5fold"
+    },
+    {
+      "id": "Q6",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Evidence-Based Medicine — Network Meta-Analysis",
+      "dataset": "Cipriani et al. (2018, Lancet) 21-Antidepressant NMA",
+      "source_url": "https://data.mendeley.com/datasets/83rthbp8ys/2",
+      "engines": ["A_agent_midas", "design_audit"],
+      "primary_metric": "arm_oos_log_loss_and_nma_rank_corr",
+      "holdout": "5fold_arm_holdout"
+    },
+    {
+      "id": "Q7",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Industrial Reliability & Predictive Maintenance",
+      "dataset": "UCI AI4I 2020 Predictive Maintenance",
+      "source_url": "https://archive.ics.uci.edu/ml/machine-learning-databases/00601/ai4i2020.csv",
+      "engines": ["A_agent_midas"],
+      "primary_metric": "oos_log_loss_brier_ece",
+      "holdout": "stratified_5fold"
+    },
+    {
+      "id": "Q8",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Meteorology & Multi-Station Probabilistic Verification",
+      "dataset": "Australian Rain Verification (49 Weather Stations)",
+      "source_url": "https://raw.githubusercontent.com/tjkyner/australian-rain-prediction/main/weatherAUS.csv",
+      "engines": ["A_agent_midas"],
+      "primary_metric": "chronological_brier_log_loss_ece",
+      "holdout": "chronological_last_20pct"
+    },
+    {
+      "id": "Q9",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Quantitative Credit Risk & Consumer Default",
+      "dataset": "UCI Default of Credit Card Clients (UCI 350)",
+      "source_url": "https://archive.ics.uci.edu/dataset/350/default+of+credit+card+clients",
+      "engines": ["A_agent_midas"],
+      "primary_metric": "oos_log_loss_brier_ece",
+      "holdout": "stratified_5fold"
+    },
+    {
+      "id": "Q10",
+      "tier": "quant_mature",
+      "wave": 3,
+      "field": "Tabular ML / AutoML Meta-Evaluation",
+      "dataset": "PMLB / OpenML Multi-Dataset Classifier Matrix",
+      "source_url": "https://raw.githubusercontent.com/EpistasisLab/pmlb/master/pmlb/all_summary_stats.tsv",
+      "engines": ["A_agent_midas", "D_unified_manifold"],
+      "primary_metric": "sparse_20pct_cell_mae_and_rank_corr",
+      "holdout": "random_cell_masking_20_50"
+    },
+    {
+      "id": "U1",
+      "tier": "under_quantified",
+      "wave": 2,
+      "field": "Academic Peer Review Governance (ML Conferences)",
+      "dataset": "OpenReview ICLR Peer Reviews (Review-5K / ICLR)",
+      "source_url": "https://huggingface.co/datasets/WestlakeNLP/Review-5K",
+      "engines": ["A_agent_midas", "B_judge_bt_midas", "design_audit"],
+      "primary_metric": "accept_log_loss_and_borderline_flip_rate",
+      "holdout": "stratified_5fold_papers"
+    },
+    {
+      "id": "U2",
+      "tier": "under_quantified",
+      "wave": 1,
+      "field": "Olympic Aesthetic Judged Sports (Figure Skating)",
+      "dataset": "BuzzFeed News ISU Judge-by-Judge Protocol Scores",
+      "source_url": "https://github.com/BuzzFeedNews/figure-skating-scores",
+      "engines": ["B_judge_bt_midas"],
+      "primary_metric": "pairwise_log_loss_self_bias_podium_flips",
+      "holdout": "heldout_judges_and_events"
+    },
+    {
+      "id": "U3",
+      "tier": "under_quantified",
+      "wave": 2,
+      "field": "International Cultural Voting (Eurovision)",
+      "dataset": "Eurovision Jury & Televote Results (TidyTuesday 2022-05-17)",
+      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-05-17/eurovision.csv",
+      "engines": ["B_judge_bt_midas", "D_unified_manifold"],
+      "primary_metric": "position_bias_and_jury_televote_rho",
+      "holdout": "chronological_last_3_contests"
+    },
+    {
+      "id": "U4",
+      "tier": "under_quantified",
+      "wave": 1,
+      "field": "Specialty Coffee Sensory Cupping (Q-Grading)",
+      "dataset": "Coffee Quality Institute (CQI) Arabica Database",
+      "source_url": "https://raw.githubusercontent.com/jldbc/coffee-quality-database/master/data/arabica_data_cleaned.csv",
+      "engines": ["A_agent_midas", "design_audit"],
+      "primary_metric": "oos_log_loss_and_origin_rank_reversals",
+      "holdout": "stratified_5fold"
+    },
+    {
+      "id": "U5",
+      "tier": "under_quantified",
+      "wave": 2,
+      "field": "Artisanal Food / Craft Chocolate Judging",
+      "dataset": "Flavors of Cacao Ratings (TidyTuesday 2022-01-18)",
+      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-01-18/chocolate.csv",
+      "engines": ["A_agent_midas", "design_audit"],
+      "primary_metric": "oos_log_loss_and_low_n_shrinkage",
+      "holdout": "stratified_5fold"
+    },
+    {
+      "id": "U6",
+      "tier": "under_quantified",
+      "wave": 2,
+      "field": "Municipal Civic Operations (311 Service Equity)",
+      "dataset": "NYC Open Data 311 Service Requests (12-month slice)",
+      "source_url": "https://data.cityofnewyork.us/api/views/erm2-nwe9/rows.csv?accessType=DOWNLOAD",
+      "engines": ["A_agent_midas_censored"],
+      "primary_metric": "sla_log_loss_and_censoring_bias_gap",
+      "holdout": "chronological_last_2_months"
+    },
+    {
+      "id": "U7",
+      "tier": "under_quantified",
+      "wave": 2,
+      "field": "Animal Shelter Operations & Rescue Triage",
+      "dataset": "Austin Animal Center Intakes & Outcomes",
+      "source_url": "https://data.austintexas.gov/api/views/pyqf-r2dc/rows.csv?accessType=DOWNLOAD",
+      "engines": ["A_agent_midas_censored"],
+      "primary_metric": "adoption_log_loss_and_censored_stay_bias",
+      "holdout": "chronological_last_20pct"
+    },
+    {
+      "id": "U8",
+      "tier": "under_quantified",
+      "wave": 2,
+      "field": "Municipal Food-Safety & Restaurant Grading",
+      "dataset": "NYC DOHMH Restaurant Inspection Results",
+      "source_url": "https://data.cityofnewyork.us/api/views/43nn-pn8j/rows.csv?accessType=DOWNLOAD",
+      "engines": ["A_agent_midas", "design_audit"],
+      "primary_metric": "grade_a_log_loss_and_cuisine_adjustment",
+      "holdout": "chronological_last_20pct"
+    },
+    {
+      "id": "U9",
+      "tier": "under_quantified",
+      "wave": 2,
+      "field": "Criminal Justice Risk-Score Auditing (Pretrial)",
+      "dataset": "ProPublica COMPAS Recidivism Analysis",
+      "source_url": "https://raw.githubusercontent.com/propublica/compas-analysis/master/compas-scores-raw.csv",
+      "engines": ["A_agent_midas", "B_judge_bt_midas"],
+      "primary_metric": "oos_ece_sharpness_and_subgroup_intercepts",
+      "holdout": "stratified_5fold"
+    },
+    {
+      "id": "U10",
+      "tier": "under_quantified",
+      "wave": 1,
+      "field": "Competitive Speedrunning & World-Record Dynamics",
+      "dataset": "Mario Kart 64 World Record History (TidyTuesday 2021-05-25)",
+      "source_url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2021/2021-05-25/records.csv",
+      "engines": ["A_agent_midas_censored", "D_unified_manifold"],
+      "primary_metric": "censored_wr_longevity_and_goat_rank_flips",
+      "holdout": "chronological_last_20pct_records"
+    }
+  ]
+}
