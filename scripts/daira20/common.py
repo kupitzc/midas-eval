@@ -12,13 +12,18 @@ Implements:
 from __future__ import annotations
 
 import math
+import multiprocessing as mp
+import pickle
+import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 from scipy.optimize import minimize
 from scipy.special import expit
 
@@ -171,7 +176,7 @@ class L2LogisticFit:
 
 
 def fit_l2_logistic(
-    X: np.ndarray,
+    X: Any,
     y: np.ndarray,
     *,
     l2_penalty: float = 1.0,
@@ -180,11 +185,10 @@ def fit_l2_logistic(
 ) -> L2LogisticFit:
     """Fit L2-penalized logistic regression via L-BFGS-B with exact analytical gradients.
 
+    Supports both dense numpy arrays and scipy sparse matrices identically.
     Intercept (if enabled) is unpenalized; L2 penalty applies as `0.5 * l2_penalty * ||w||^2`.
-    Supports fractional/weighted binary targets via `sample_weight` or binomial counts by
-    passing repeated success/failure rows with count weights.
     """
-    X_arr = np.asarray(X, dtype=np.float64)
+    X_arr = X.tocsr() if sparse.issparse(X) else np.asarray(X, dtype=np.float64)
     y_arr = np.asarray(y, dtype=np.float64)
     w_arr = np.ones(len(y_arr), dtype=np.float64) if sample_weight is None else np.asarray(sample_weight, dtype=np.float64)
     n_obs, n_feat = X_arr.shape
@@ -204,16 +208,15 @@ def fit_l2_logistic(
         if fit_intercept:
             b0 = params[0]
             beta = params[1:]
-            eta = b0 + X_arr @ beta
+            eta = b0 + np.asarray(X_arr @ beta, dtype=np.float64)
         else:
             b0 = 0.0
             beta = params
-            eta = X_arr @ beta
+            eta = np.asarray(X_arr @ beta, dtype=np.float64)
         p = expit(eta)
-        # Stable log-loss: sum w * (logaddexp(0, eta) - y * eta)
         loss = float(np.sum(w_arr * (np.logaddexp(0.0, eta) - y_arr * eta))) + 0.5 * l2_penalty * float(np.dot(beta, beta))
         resid = w_arr * (p - y_arr)
-        g_beta = X_arr.T @ resid + l2_penalty * beta
+        g_beta = np.asarray(X_arr.T @ resid, dtype=np.float64) + l2_penalty * beta
         if fit_intercept:
             grad = np.concatenate(([float(np.sum(resid))], g_beta))
         else:
@@ -222,23 +225,34 @@ def fit_l2_logistic(
 
     res = minimize(_obj_and_grad, x0=x0, jac=True, method="L-BFGS-B", options={"maxiter": 500, "ftol": 1e-12})
     if fit_intercept:
-        return L2LogisticFit(
-            intercept=float(res.x[0]),
-            coef=np.asarray(res.x[1:], dtype=np.float64),
-            l2_penalty=float(l2_penalty),
-            converged=bool(res.success),
-        )
+        b0 = float(res.x[0])
+        coef = np.asarray(res.x[1:], dtype=np.float64)
+    else:
+        b0 = 0.0
+        coef = np.asarray(res.x, dtype=np.float64)
+    ok = bool(res.success and math.isfinite(b0) and np.all(np.isfinite(coef)))
     return L2LogisticFit(
-        intercept=0.0,
-        coef=np.asarray(res.x, dtype=np.float64),
+        intercept=b0,
+        coef=coef,
         l2_penalty=float(l2_penalty),
-        converged=bool(res.success),
+        converged=ok,
     )
 
 
-def predict_l2_logistic(fit: L2LogisticFit, X: np.ndarray) -> np.ndarray:
-    X_arr = np.asarray(X, dtype=np.float64)
-    return clip_probs(expit(fit.intercept + X_arr @ fit.coef))
+def predict_l2_logistic(fit: L2LogisticFit, X: Any) -> np.ndarray:
+    X_arr = X.tocsr() if sparse.issparse(X) else np.asarray(X, dtype=np.float64)
+    return clip_probs(expit(fit.intercept + np.asarray(X_arr @ fit.coef, dtype=np.float64)))
+
+
+def safe_predict_l2_logistic(fit: L2LogisticFit, X: Any) -> tuple[np.ndarray, bool]:
+    """Predict from `L2LogisticFit` without crashing on non-converged or non-finite coefficients."""
+    X_arr = X.tocsr() if sparse.issparse(X) else np.asarray(X, dtype=np.float64)
+    if not fit.converged or not math.isfinite(fit.intercept) or not np.all(np.isfinite(fit.coef)):
+        return np.full(X_arr.shape[0], 0.5, dtype=np.float64), False
+    eta = fit.intercept + np.asarray(X_arr @ fit.coef, dtype=np.float64)
+    if not np.all(np.isfinite(eta)):
+        return np.full(X_arr.shape[0], 0.5, dtype=np.float64), False
+    return clip_probs(expit(eta)), True
 
 
 def flatten_posterior_var(idata: Any, name: str) -> np.ndarray:
@@ -402,33 +416,197 @@ def check_convergence_gate(
     min_ess: float = 200.0,
     max_divergences: int = 0,
 ) -> dict[str, Any]:
-    """Check pre-committed DAIRA-20 convergence gate on named headline variables."""
+    """Check pre-committed DAIRA-20 convergence gate strictly on ALL required headline vars (R02-F02).
+
+    Fails loudly (with explicit `failure_reasons`) if:
+    - `headline_vars` is empty or ANY requested variable is absent from `idata.posterior`;
+    - ANY component of `r_hat`, `ess_bulk`, or `ess_tail` is missing or non-finite (NaN/inf);
+    - `sample_stats` or `diverging` is missing or contains non-finite values;
+    - Any threshold (`max_rhat`, `min_ess`, `max_divergences`) is violated.
+    """
     import arviz as az
 
-    present = [v for v in headline_vars if v in idata.posterior]
-    summary = az.summary(idata, var_names=present) if present else az.summary(idata)
-    rhat_max = float(summary["r_hat"].max()) if "r_hat" in summary else math.nan
-    ess_bulk_min = float(summary["ess_bulk"].min()) if "ess_bulk" in summary else math.nan
-    ess_tail_min = float(summary["ess_tail"].min()) if "ess_tail" in summary else math.nan
-    divs = int(idata.sample_stats["diverging"].values.sum()) if "diverging" in idata.sample_stats else 0
+    req_vars = list(headline_vars)
+    failure_reasons: list[str] = []
 
-    passed = (
-        math.isfinite(rhat_max)
-        and rhat_max <= max_rhat
-        and math.isfinite(ess_bulk_min)
-        and ess_bulk_min >= min_ess
-        and math.isfinite(ess_tail_min)
-        and ess_tail_min >= min_ess
-        and divs <= max_divergences
-    )
+    if not req_vars:
+        failure_reasons.append("empty_headline_vars")
+
+    posterior = getattr(idata, "posterior", None)
+    if posterior is None:
+        return {
+            "headline_vars": req_vars,
+            "missing_vars": req_vars,
+            "max_rhat": math.nan,
+            "min_ess_bulk": math.nan,
+            "min_ess_tail": math.nan,
+            "divergences": None,
+            "passed_gate": False,
+            "failure_reasons": ["missing_posterior_group"],
+        }
+
+    missing_vars = [v for v in req_vars if v not in posterior]
+    if missing_vars:
+        failure_reasons.extend(f"missing_posterior_var:{v}" for v in missing_vars)
+
+    sample_stats = getattr(idata, "sample_stats", None)
+    if sample_stats is None or "diverging" not in sample_stats:
+        divs: int | None = None
+        failure_reasons.append("missing_diverging_stat")
+    else:
+        div_vals = np.asarray(sample_stats["diverging"].values)
+        if not np.all(np.isfinite(div_vals)):
+            divs = None
+            failure_reasons.append("nonfinite_diverging_stat")
+        else:
+            divs = int(div_vals.sum())
+            if divs > max_divergences:
+                failure_reasons.append(f"divergences_exceeded:{divs}>{max_divergences}")
+
+    present = [v for v in req_vars if v in posterior]
+    rhat_max = math.nan
+    ess_bulk_min = math.nan
+    ess_tail_min = math.nan
+
+    if present:
+        summary = az.summary(idata, var_names=present)
+        for col, label in (("r_hat", "r_hat"), ("ess_bulk", "ess_bulk"), ("ess_tail", "ess_tail")):
+            if col not in summary.columns:
+                failure_reasons.append(f"missing_diagnostic_col:{label}")
+                continue
+            vals = summary[col].to_numpy(dtype=np.float64)
+            if len(vals) == 0 or not np.all(np.isfinite(vals)):
+                failure_reasons.append(f"nonfinite_diagnostic:{label}")
+                continue
+            if col == "r_hat":
+                rhat_max = float(np.max(vals))
+                if rhat_max > max_rhat:
+                    failure_reasons.append(f"rhat_exceeded:{rhat_max:.4f}>{max_rhat}")
+            elif col == "ess_bulk":
+                ess_bulk_min = float(np.min(vals))
+                if ess_bulk_min < min_ess:
+                    failure_reasons.append(f"ess_bulk_below_min:{ess_bulk_min:.1f}<{min_ess}")
+            elif col == "ess_tail":
+                ess_tail_min = float(np.min(vals))
+                if ess_tail_min < min_ess:
+                    failure_reasons.append(f"ess_tail_below_min:{ess_tail_min:.1f}<{min_ess}")
+
+    passed = len(failure_reasons) == 0
     return {
-        "headline_vars": list(present),
+        "headline_vars": req_vars,
+        "missing_vars": missing_vars,
         "max_rhat": rhat_max,
         "min_ess_bulk": ess_bulk_min,
         "min_ess_tail": ess_tail_min,
         "divergences": divs,
         "passed_gate": bool(passed),
+        "failure_reasons": failure_reasons,
     }
+
+
+def sample_agent_midas_worker(
+    design: Any,
+    config: Any,
+    seed_offset: int,
+    chains: int,
+    tune: int,
+    draws: int,
+    target_accept: float,
+    sampler_seed: int,
+) -> Any:
+    """Top-level spawn-safe worker for sampling `agent_midas` under a hard wall-clock deadline."""
+    import pymc as pm
+
+    from midas_eval.models.agent_midas import build_agent_midas_model
+
+    model = build_agent_midas_model(design, config=config)
+    with model:
+        return pm.sample(
+            draws=draws,
+            tune=tune,
+            chains=chains,
+            random_seed=sampler_seed + seed_offset,
+            nuts_sampler="nutpie",
+            target_accept=target_accept,
+            progressbar=False,
+        )
+
+
+def sample_judge_bt_worker(
+    design: Any,
+    model_kwargs: dict[str, Any],
+    seed_offset: int,
+    chains: int,
+    tune: int,
+    draws: int,
+    target_accept: float,
+    sampler_seed: int,
+) -> Any:
+    """Top-level spawn-safe worker for sampling `judge_bt_midas` under a hard wall-clock deadline."""
+    from midas_eval.models.judge_bt_midas import fit_judge_bt_midas
+
+    _, idata = fit_judge_bt_midas(
+        design,
+        **model_kwargs,
+        draws=draws,
+        tune=tune,
+        chains=chains,
+        target_accept=target_accept,
+        random_seed=sampler_seed + seed_offset,
+    )
+    return idata
+
+
+def _deadline_worker_entry(fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any], out_path: str) -> None:
+    """Top-level spawn-safe worker wrapper for hard deadline enforcement (R02-F01)."""
+    try:
+        res = fn(*args, **kwargs)
+        Path(out_path).write_bytes(pickle.dumps(("ok", res)))
+    except Exception as exc:  # noqa: BLE001  # pragma: no cover - surfaced to parent
+        Path(out_path).write_bytes(pickle.dumps(("err", f"{type(exc).__name__}: {exc}")))
+
+
+def run_with_hard_deadline(
+    fn: Callable[..., Any],
+    *,
+    args: tuple[Any, ...] = (),
+    kwargs: dict[str, Any] | None = None,
+    timeout_sec: float,
+) -> tuple[bool, Any, float]:
+    """Execute a picklable callable in a cancellable spawned process with a hard wall-clock cap.
+
+    Wall-clock deadline includes both compilation and execution inside the worker process.
+    Returns `(completed_within_cap, result_or_none, elapsed_sec)`. When the deadline expires,
+    the worker is terminated (`proc.terminate(); proc.join()`) and cleaned up immediately.
+    """
+    if timeout_sec <= 0.0:
+        return False, None, 0.0
+
+    ctx = mp.get_context("spawn")
+    with tempfile.TemporaryDirectory(prefix="daira20_cap_") as tmpdir:
+        out_path = Path(tmpdir) / "result.pkl"
+        proc = ctx.Process(
+            target=_deadline_worker_entry,
+            args=(fn, args, dict(kwargs or {}), str(out_path)),
+        )
+        t0 = time.perf_counter()
+        proc.start()
+        proc.join(timeout=timeout_sec)
+        elapsed = time.perf_counter() - t0
+        if proc.is_alive():
+            proc.terminate()
+            proc.join(timeout=5.0)
+            if proc.is_alive():  # pragma: no cover
+                proc.kill()
+                proc.join(timeout=2.0)
+            return False, None, elapsed
+
+        if not out_path.is_file():
+            raise RuntimeError(f"Deadline worker exited with code {proc.exitcode} without writing output.")
+        tag, payload = pickle.loads(out_path.read_bytes())
+        if tag == "err":
+            raise RuntimeError(f"Deadline worker failed: {payload}")
+        return True, payload, elapsed
 
 
 def run_with_convergence_retry(
@@ -439,11 +617,14 @@ def run_with_convergence_retry(
     max_rhat: float = 1.02,
     min_ess: float = 200.0,
     max_divergences: int = 0,
+    enforce_hard_deadline: bool = False,
 ) -> tuple[str, Any, list[dict[str, Any]]]:
     """Execute the finite 2-attempt convergence-only retry schedule (never score-triggered).
 
-    Attempt 1 runtime cap rule: if Attempt 1 exceeds `runtime_cap_sec`, terminate immediately
-    with `RUNTIME_CAPPED` rather than escalating to a heavier Attempt 2.
+    When `enforce_hard_deadline=True`, `fit_fn` must be a top-level picklable callable and is
+    executed inside a cancellable child process terminated immediately at `runtime_cap_sec`
+    (wall-clock includes compilation + sampling). Regardless of mode, any attempt hitting its
+    runtime cap terminates immediately with `RUNTIME_CAPPED` and NEVER escalates to Attempt 2.
     """
     schedule = list(
         attempts
@@ -456,15 +637,39 @@ def run_with_convergence_retry(
     last_idata: Any = None
 
     for cfg in schedule:
-        t0 = time.perf_counter()
-        idata = fit_fn(
+        cap = float(cfg["runtime_cap_sec"])
+        call_args = (
             int(cfg["chains"]),
             int(cfg["tune"]),
             int(cfg["draws"]),
             float(cfg["target_accept"]),
             int(cfg["sampler_seed"]),
         )
-        elapsed = time.perf_counter() - t0
+        if enforce_hard_deadline:
+            completed, idata, elapsed = run_with_hard_deadline(fit_fn, args=call_args, timeout_sec=cap)
+            if not completed:
+                logs.append(
+                    {
+                        "attempt": int(cfg["attempt"]),
+                        "chains": int(cfg["chains"]),
+                        "tune": int(cfg["tune"]),
+                        "draws": int(cfg["draws"]),
+                        "target_accept": float(cfg["target_accept"]),
+                        "sampler_seed": int(cfg["sampler_seed"]),
+                        "runtime_cap_sec": cap,
+                        "elapsed_sec": round(elapsed, 3),
+                        "hard_deadline_enforced": True,
+                        "terminated_at_deadline": True,
+                        "passed_gate": False,
+                        "failure_reasons": ["runtime_cap_exceeded_hard_terminated"],
+                    }
+                )
+                return "RUNTIME_CAPPED", None, logs
+        else:
+            t0 = time.perf_counter()
+            idata = fit_fn(*call_args)
+            elapsed = time.perf_counter() - t0
+
         last_idata = idata
         diag = check_convergence_gate(
             idata,
@@ -480,14 +685,18 @@ def run_with_convergence_retry(
             "draws": int(cfg["draws"]),
             "target_accept": float(cfg["target_accept"]),
             "sampler_seed": int(cfg["sampler_seed"]),
-            "runtime_cap_sec": float(cfg["runtime_cap_sec"]),
+            "runtime_cap_sec": cap,
             "elapsed_sec": round(elapsed, 3),
+            "hard_deadline_enforced": bool(enforce_hard_deadline),
+            "terminated_at_deadline": False,
             **diag,
         }
         logs.append(entry)
 
-        if elapsed > float(cfg["runtime_cap_sec"]):
-            return "RUNTIME_CAPPED", last_idata, logs
+        if elapsed > cap:
+            entry["passed_gate"] = False
+            entry["failure_reasons"] = [*entry.get("failure_reasons", []), "runtime_cap_exceeded_post_fit"]
+            return "RUNTIME_CAPPED", None, logs
         if diag["passed_gate"]:
             return "VALID_CONVERGED", last_idata, logs
 

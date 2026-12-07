@@ -22,6 +22,7 @@ Contract rules:
 from __future__ import annotations
 
 import math
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -39,8 +40,9 @@ try:
         marginal_binary_nll_from_draws,
         paired_cluster_bootstrap_diff,
         predict_agent_midas_draws,
-        predict_l2_logistic,
         run_with_convergence_retry,
+        safe_predict_l2_logistic,
+        sample_agent_midas_worker,
     )
     from scripts.daira20.validate_registry import evaluate_domain_scorecard
 except ImportError:
@@ -55,13 +57,14 @@ except ImportError:
         marginal_binary_nll_from_draws,
         paired_cluster_bootstrap_diff,
         predict_agent_midas_draws,
-        predict_l2_logistic,
         run_with_convergence_retry,
+        safe_predict_l2_logistic,
+        sample_agent_midas_worker,
     )
     from validate_registry import evaluate_domain_scorecard  # type: ignore[no-redef]
 
 from midas_eval.design import build_agent_design
-from midas_eval.models.agent_midas import AgentMidasConfig, build_agent_midas_model
+from midas_eval.models.agent_midas import AgentMidasConfig
 
 Q2_PINNED_URL = (
     "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/"
@@ -220,33 +223,48 @@ def fit_q2_baselines(
     for k, idx_val in enumerate(perm):
         fold_ids[idx_val] = k % n_inner
 
-    best_l2 = l2_grid[0]
+    best_l2: float | None = None
     best_cv_nll = math.inf
     cv_scores: dict[float, float] = {}
+    failed_l2s: list[float] = []
     for l2 in l2_grid:
         val_losses: list[np.ndarray] = []
+        all_inner_ok = True
         for f in range(n_inner):
             val_m = fold_ids == f
             fit_m = ~val_m
             sub_fit = fit_l2_logistic(X_tr_full[fit_m], y_tr_full[fit_m], l2_penalty=l2, fit_intercept=True)
-            sub_p = predict_l2_logistic(sub_fit, X_tr_full[val_m])
+            sub_p, sub_ok = safe_predict_l2_logistic(sub_fit, X_tr_full[val_m])
+            if not sub_ok:
+                all_inner_ok = False
+                break
             val_losses.append(binary_nll_per_obs(y_tr_full[val_m], sub_p))
-        mean_cv = float(np.concatenate(val_losses).mean())
+        mean_cv = float(np.concatenate(val_losses).mean()) if (all_inner_ok and val_losses) else math.nan
         cv_scores[float(l2)] = mean_cv
-        if mean_cv < best_cv_nll:
+        if all_inner_ok and math.isfinite(mean_cv) and mean_cv < best_cv_nll:
             best_cv_nll = mean_cv
             best_l2 = l2
+        elif not all_inner_ok:
+            failed_l2s.append(float(l2))
+
+    inner_cv_all_failed = best_l2 is None
+    if best_l2 is None:
+        best_l2 = float(max(l2_grid))
 
     rasch_fit = fit_l2_logistic(X_tr_full, y_tr_full, l2_penalty=best_l2, fit_intercept=True)
     X_te = _encode_rasch_design(test_df, persons, items)
-    p_domain = predict_l2_logistic(rasch_fit, X_te)
+    p_domain, dom_ok = safe_predict_l2_logistic(rasch_fit, X_te)
 
     return {
         "p_summary": p_summary,
         "p_domain": p_domain,
+        "summary_converged": True,
+        "domain_converged": dom_ok,
+        "rasch_converged": dom_ok,
         "selected_rasch_l2": float(best_l2),
         "inner_cv_nll_by_l2": cv_scores,
-        "rasch_converged": rasch_fit.converged,
+        "inner_cv_failed_l2s": failed_l2s,
+        "inner_cv_all_failed": inner_cv_all_failed,
     }
 
 
@@ -258,10 +276,9 @@ def evaluate_q2_dataset(
     attempts: list[dict[str, Any]] | None = None,
     bootstrap_seed: int = FROZEN_BOOTSTRAP_SEED,
     bootstrap_reps: int = FROZEN_BOOTSTRAP_REPS,
+    enforce_hard_deadline: bool = True,
 ) -> dict[str, Any]:
     """Run full Q2 VerbAgg contract pipeline on supplied DataFrame (synthetic or approved data)."""
-    import pymc as pm
-
     clean_df, clean_meta = clean_verbagg_df(raw_df)
     cfg = AgentMidasConfig(
         include_compute_submodel=False,
@@ -293,31 +310,37 @@ def evaluate_q2_dataset(
 
         train_design = build_agent_design(train_df, drop_fatal_errors=False)
 
-        def _fit(
-            chains: int,
-            tune: int,
-            draws: int,
-            target_accept: float,
-            sampler_seed: int,
-            *,
-            _design=train_design,
-            _offset: int = s_idx,
-        ):
-            model = build_agent_midas_model(_design, config=cfg)
-            with model:
-                return pm.sample(
-                    draws=draws,
-                    tune=tune,
-                    chains=chains,
-                    random_seed=sampler_seed + _offset,
-                    nuts_sampler="nutpie",
-                    target_accept=target_accept,
-                    progressbar=False,
-                )
-
-        status, idata, retry_logs = run_with_convergence_retry(_fit, Q2_HEADLINE_VARS, attempts=attempts)
+        fit_worker = partial(sample_agent_midas_worker, train_design, cfg, s_idx)
+        status, idata, retry_logs = run_with_convergence_retry(
+            fit_worker,
+            Q2_HEADLINE_VARS,
+            attempts=attempts,
+            enforce_hard_deadline=enforce_hard_deadline,
+        )
         if status != "VALID_CONVERGED":
             overall_status = status
+
+        if idata is None:
+            seed_reports.append(
+                {
+                    "split_seed": int(seed),
+                    "n_train": len(train_df),
+                    "n_test": len(test_df),
+                    "execution_status": status,
+                    "summary_nll": float(summary_losses.mean()),
+                    "domain_nll": float(domain_losses.mean()),
+                    "summary_converged": bool(base.get("summary_converged", True)),
+                    "domain_converged": bool(base.get("domain_converged", base.get("rasch_converged", True))),
+                    "midas_nll": None,
+                    "midas_brier": None,
+                    "midas_ece": None,
+                    "selected_rasch_l2": base["selected_rasch_l2"],
+                    "inner_cv_failed_l2s": base.get("inner_cv_failed_l2s", []),
+                    "inner_cv_all_failed": bool(base.get("inner_cv_all_failed", False)),
+                    "retry_logs": retry_logs,
+                }
+            )
+            continue
 
         p_draws = predict_agent_midas_draws(
             idata,
@@ -344,38 +367,65 @@ def evaluate_q2_dataset(
                 "n_test": len(test_df),
                 "execution_status": status,
                 "summary_nll": float(summary_losses.mean()),
-                "domain_nll": float(domain_losses.mean()),
+                "domain_nll": float(domain_losses.mean()) if bool(base.get("domain_converged", True)) else None,
+                "summary_converged": bool(base.get("summary_converged", True)),
+                "domain_converged": bool(base.get("domain_converged", base.get("rasch_converged", True))),
                 "midas_nll": midas_mean,
                 "midas_brier": binary_brier_score(y_test, p_midas_bar),
                 "midas_ece": binary_ece(y_test, p_midas_bar),
                 "selected_rasch_l2": base["selected_rasch_l2"],
+                "inner_cv_failed_l2s": base.get("inner_cv_failed_l2s", []),
+                "inner_cv_all_failed": bool(base.get("inner_cv_all_failed", False)),
                 "retry_logs": retry_logs,
             }
         )
 
-    cat_summary = np.concatenate(all_summary_nll)
-    cat_domain = np.concatenate(all_domain_nll)
-    cat_midas = np.concatenate(all_midas_nll)
-
-    boot_vs_summary = paired_cluster_bootstrap_diff(
-        all_persons, cat_summary, cat_midas, seed=bootstrap_seed, n_boot=bootstrap_reps
-    )
-    boot_vs_domain = paired_cluster_bootstrap_diff(
-        all_persons, cat_domain, cat_midas, seed=bootstrap_seed, n_boot=bootstrap_reps
+    summary_valid = all(r["summary_converged"] for r in seed_reports)
+    domain_valid = all(r["domain_converged"] for r in seed_reports)
+    mean_summary: float | None = float(np.mean([r["summary_nll"] for r in seed_reports])) if summary_valid else None
+    mean_domain: float | None = (
+        float(np.mean([r["domain_nll"] for r in seed_reports]))
+        if (domain_valid and all(r["domain_nll"] is not None for r in seed_reports))
+        else None
     )
 
-    mean_summary = float(np.mean([r["summary_nll"] for r in seed_reports]))
-    mean_domain = float(np.mean([r["domain_nll"] for r in seed_reports]))
-    mean_midas = float(np.mean([r["midas_nll"] for r in seed_reports]))
+    if all_midas_nll and all(r["midas_nll"] is not None for r in seed_reports):
+        cat_summary = np.concatenate(all_summary_nll)
+        cat_domain = np.concatenate(all_domain_nll)
+        cat_midas = np.concatenate(all_midas_nll)
+        boot_vs_summary: dict[str, Any] | None = (
+            paired_cluster_bootstrap_diff(
+                all_persons, cat_summary, cat_midas, seed=bootstrap_seed, n_boot=bootstrap_reps
+            )
+            if summary_valid
+            else None
+        )
+        boot_vs_domain: dict[str, Any] | None = (
+            paired_cluster_bootstrap_diff(
+                all_persons, cat_domain, cat_midas, seed=bootstrap_seed, n_boot=bootstrap_reps
+            )
+            if domain_valid
+            else None
+        )
+        mean_midas: float | None = float(np.mean([r["midas_nll"] for r in seed_reports]))
+    else:
+        boot_vs_summary = None
+        boot_vs_domain = None
+        mean_midas = None
 
     scorecard = evaluate_domain_scorecard(
         domain_id="Q2",
         execution_status=overall_status,
         score_family="binary_nll",
         midas_score=mean_midas,
-        summary_baseline_score=mean_summary,
-        domain_baseline_score=mean_domain,
-        diagnostics={"clean_meta": clean_meta, "seed_reports": seed_reports},
+        summary_baseline_score=mean_summary if (summary_valid and mean_summary is not None) else math.nan,
+        domain_baseline_score=mean_domain if (domain_valid and mean_domain is not None) else math.nan,
+        diagnostics={
+            "clean_meta": clean_meta,
+            "summary_converged": summary_valid,
+            "domain_converged": domain_valid,
+            "seed_reports": seed_reports,
+        },
         ranking_sensitivity={"note": "Person trait rank sensitivity computed separately from primary NLL."},
     )
     return {
@@ -384,6 +434,8 @@ def evaluate_q2_dataset(
         "execution_status": scorecard.execution_status,
         "vs_summary_band": scorecard.vs_summary_band,
         "vs_domain_band": scorecard.vs_domain_band,
+        "summary_converged": summary_valid,
+        "domain_converged": domain_valid,
         "summary_nll_mean": mean_summary,
         "domain_nll_mean": mean_domain,
         "midas_nll_mean": mean_midas,

@@ -5,7 +5,7 @@
   "original_prereg_commit": "d3508d0914fbe0613fd0ea3a52f12b221dbf9d0f",
   "original_prereg_date": "2026-12-07",
   "amendment_version": "1.1",
-  "contract_revision": "1.1.1",
+  "contract_revision": "1.1.2",
   "amendment_date": "2026-12-07",
   "status": "PROPOSED_AMENDMENT_V1_1_PENDING_SIGNOFF",
   "split_seeds": [101, 202, 303],
@@ -184,7 +184,7 @@
       "field": "Educational & Psychological Psychometrics (IRT)",
       "dataset": "Verbal Aggression (lme4::VerbAgg)",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -197,8 +197,8 @@
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["id", "item"],
-        "observation_population": "Complete 7,584 item responses across 316 persons x 24 verbal aggression items (missing/duplicate (id, item) rows logged and rejected).",
-        "filters": "Require complete non-missing id, item, btype, situ, mode, r2 in {'N','Y'} and unique (id, item) keys."
+        "observation_population": "Complete 7,584 item responses across 316 persons x 24 verbal aggression items (missing required fields are logged and dropped under complete-case cleaning; duplicate (id, item) keys raise ValueError).",
+        "filters": "Require complete non-missing id, item, btype, situ, mode, r2 in {'N','Y'} (drop and log missing rows; reject duplicate (id, item) keys or unknown r2 labels loudly)."
       },
       "outcome": {
         "name": "r2_binary_endorsement",
@@ -283,7 +283,8 @@
         "signed_off": false,
         "author": null,
         "date": null,
-        "prior_access_confirmed": false
+        "prior_access_confirmed": false,
+        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
       },
       "survival": {
         "applicable": false,
@@ -302,7 +303,7 @@
       "field": "Competitive Chess Rating Theory (Elo / Glicko)",
       "dataset": "Lichess Open Games (TidyTuesday 2024-10-01)",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -316,7 +317,7 @@
         "verified_accessible": true,
         "join_keys": ["game_id"],
         "observation_population": "Unique, rated (rated==True), decisive Lichess games with valid start_time <= end_time, player IDs, and parseable time_increment ('base+inc').",
-        "filters": "Require rated==True and unique game_id (deduplicate/reject duplicates explicitly); restrict primary binary outcome to decisive games (winner in {'white','black'}); log draw count and excluded/unrated/post-cutoff training games separately."
+        "filters": "Require rated==True and unique game_id (when deduplicate_identical_or_ts_only=True, verify identical substantive fields and bounded numeric timestamp-rounding delta <= 1e7 ms from scientific-notation export, selecting the higher-precision timestamp deterministically independent of row order; reject larger or substantive conflicts loudly); restrict primary binary outcome to decisive games (winner in {'white','black'}); log draw count and excluded/unrated/post-cutoff training games separately."
       },
       "outcome": {
         "name": "white_wins_decisive",
@@ -403,7 +404,8 @@
         "signed_off": false,
         "author": null,
         "date": null,
-        "prior_access_confirmed": false
+        "prior_access_confirmed": false,
+        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
       },
       "survival": {
         "applicable": false,
@@ -615,19 +617,30 @@
       "field": "Evidence-Based Medicine — Network Meta-Analysis",
       "dataset": "Cipriani et al. (2018, Lancet) 21-Antidepressant NMA",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
         "urls": ["https://data.mendeley.com/datasets/83rthbp8ys/2"],
         "objects": ["Cipriani et al_GRISELDA_Lancet 2018_Open data.xlsx"],
-        "version_or_pin": "DOI 10.17632/83rthbp8ys.2 (Mendeley v2, file_id=8bd604c3-6b8f-4d32-a904-5e191a80b859, 189027 B)",
+        "version_or_pin": "DOI 10.17632/83rthbp8ys.2 (Mendeley v2, file_id=8bd604c3-6b8f-4d32-a904-5e191a80b859, 189027 B, SHA-256 16743cadb138a9fe...)",
         "immutable_pin": "doi:10.17632/83rthbp8ys.2/file:8bd604c3-6b8f-4d32-a904-5e191a80b859/Cipriani et al_GRISELDA_Lancet 2018_Open data.xlsx",
         "access_type": "public_open_repository",
         "verified_accessible": true,
         "join_keys": ["StudyID", "Drug"],
-        "observation_population": "Multi-arm randomized acute antidepressant trial arms with exact integer responders (0 <= r <= n, n > 0); repeated same-drug multi-dose arms within one trial pooled deterministically by summing (r, n) and logged before splitting.",
-        "filters": "Reject negative, non-integer, or r > n counts loudly; exclude single-arm trials from test eligibility (kept in train if valid, logged); audit Drug x StudyID bipartite connectedness per training fold via design.audit_entity_item_graph()."
+        "workbook_binding": {
+          "sheet_name": "DATA",
+          "header_row": 3,
+          "columns": {
+            "StudyID": "A (trial identifier)",
+            "Drug": "C (raw drug + dose/formulation string normalized to 22 canonical nodes: 21 antidepressants + placebo by stripping mg/dose and IR/XR/CR/ER/SR/XL formulation suffixes)",
+            "randomized_n": "D (No_randomised — ITT randomized arm denominator, distinct from Col I N comp+imputed)",
+            "responders": "E (Responders — acute-phase response count per Col J Definition of response, primarily >=50% HAMD/MADRS at median 8 weeks; includes 794 directly reported + 292 Cipriani-imputed = 1,086 exact integer arms per Col F IMPUTED?)"
+          },
+          "missing_and_fractional_rule": "Rows with '*' or empty No_randomised/Responders (108 arms) and genuinely fractional back-calculated Responders (5 arms) are excluded and logged; IEEE-754 float artifacts within 1e-6 of an integer are snapped to exact integer."
+        },
+        "observation_population": "Multi-arm randomized acute antidepressant trial arms in sheet 'DATA' with exact integer responders (0 <= r <= n, n > 0); repeated same-drug multi-dose/formulation arms within one trial pooled deterministically by summing (r, n) and logged before splitting.",
+        "filters": "Reject negative, non-integer, or r > n counts loudly; exclude '*' / missing / genuinely fractional back-calculated rows and log; exclude single-arm trials from test eligibility (kept in train if valid, logged); audit Drug x StudyID bipartite connectedness per training fold via design.audit_entity_item_graph()."
       },
       "outcome": {
         "name": "acute_treatment_response_marginal_patient_binary",
@@ -712,7 +725,8 @@
         "signed_off": false,
         "author": null,
         "date": null,
-        "prior_access_confirmed": false
+        "prior_access_confirmed": false,
+        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
       },
       "survival": {
         "applicable": false,
@@ -837,10 +851,11 @@
       ],
       "source": {
         "urls": [
-          "https://raw.githubusercontent.com/tjkyner/australian-rain-prediction/main/weatherAUS.csv"
+          "https://raw.githubusercontent.com/tjkyner/australian-rain-prediction/4da78b87fb67d441ecd6e847b68bc768e00c852c/weatherAUS.csv"
         ],
         "objects": ["weatherAUS.csv"],
-        "version_or_pin": "Australian Bureau of Meteorology mirror (tjkyner/australian-rain-prediction)",
+        "version_or_pin": "tjkyner/australian-rain-prediction@4da78b87fb67d441ecd6e847b68bc768e00c852c (2021-06-27)",
+        "immutable_pin": "git:tjkyner/australian-rain-prediction@4da78b87fb67d441ecd6e847b68bc768e00c852c:weatherAUS.csv",
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["Date", "Location"],
@@ -881,7 +896,7 @@
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
         "cutoff_or_mask_rule": "Single global calendar cutoff at the 80th percentile of unique dates; all earlier dates train, later dates test.",
-        "split_seeds": [101, 202, 303],
+        "split_seeds": [101],
         "unseen_entity_rule": "All 49 stations present in training window.",
         "pair_derivation_rule": "Not applicable."
       },
@@ -960,7 +975,7 @@
         "entities": "demographic_limit_cohort",
         "contexts": "none",
         "items": "none",
-        "prediction_time_covariates": ["LIMIT_BAL", "EDUCATION", "MARRIAGE", "AGE", "PAY_0..PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
+        "prediction_time_covariates": ["LIMIT_BAL", "SEX", "EDUCATION", "MARRIAGE", "AGE", "PAY_0", "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
         "transforms": "Standardize continuous predictors inside training folds.",
         "priors": "Weakly informative Normal/HalfNormal.",
         "headline_diagnostics_vars": ["mu_acc", "sigma_cohort", "beta_pay0"]
@@ -985,7 +1000,7 @@
         "summary_baseline": "Unpooled demographic/credit-limit cohort default rate.",
         "domain_baseline": "L2 logistic regression and HistGBDT on full credit features.",
         "smoothing": "Training-only inner-CV tuning.",
-        "features": ["LIMIT_BAL", "EDUCATION", "MARRIAGE", "AGE", "PAY_0..PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
+        "features": ["LIMIT_BAL", "SEX", "EDUCATION", "MARRIAGE", "AGE", "PAY_0", "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
         "training_only_tuning": "All scalers and hyperparameters fit inside training folds.",
         "resource_budget_sec": 1500
       },
@@ -1322,7 +1337,7 @@
       "field": "International Cultural Voting (Eurovision)",
       "dataset": "Eurovision Jury & Televote Results (TidyTuesday 2022-05-17)",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -1337,7 +1352,7 @@
         "verified_accessible": true,
         "join_keys": ["year", "section ('grand-final') <-> semi_final ('f')", "artist_country <-> to_country"],
         "observation_population": "Post-2016 split-voting era Eurovision Grand Final jury ('J') and televote ('T') complete eligible ballots in the shared overlap era (2016-2019 per upstream data.world 1975-2019 vote table metadata; exact observed overlap logged).",
-        "filters": "Normalize Grand Final rows across eurovision.csv (section=='grand-final') and eurovision-votes.csv (semi_final=='f'); drop/log duplicate rows flagged by `duplicate` or repeated (year, semi_final, jury_or_televoting, from_country, to_country); exclude self-votes (from_country==to_country); fill structural 0 points only for eligible competing finalists on observed ballots (never fabricating missing ballots)."
+        "filters": "Normalize Grand Final rows across eurovision.csv (section=='grand-final') and eurovision-votes.csv (semi_final=='f') and normalize country alias 'The Netherlands' -> 'Netherlands'; drop rows with duplicate in {'1','true','t','yes','y','x','dup','duplicate'} (handling float 1.0/0.0, ignoring false tokens, failing loudly on unknown tokens); exclude self-votes; quarantine any entire ballot containing missing/non-finite/out-of-Eurovision-set {0,1..8,10,12} points, conflicting duplicate keys, duplicate positive awards, or (when >= 10 eligible finalists) incomplete positive award set != {1,2,3,4,5,6,7,8,10,12}; fill structural 0 points only for legitimately omitted finalists on verified complete ballots."
       },
       "outcome": {
         "name": "voter_pairwise_song_preference",
@@ -1359,6 +1374,7 @@
           "include_style_covariates": false,
           "include_self_preference": false,
           "include_judge_temperature": true,
+          "use_binomial_aggregation": true,
           "model_a": "entry_A (year::artist_country)",
           "model_b": "entry_B (year::artist_country)"
         },
@@ -1423,7 +1439,8 @@
         "signed_off": false,
         "author": null,
         "date": null,
-        "prior_access_confirmed": false
+        "prior_access_confirmed": false,
+        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
       },
       "survival": {
         "applicable": false,
@@ -1686,7 +1703,7 @@
         "observed_fraction": 0.8333,
         "masked_fraction": 0.1667,
         "cutoff_or_mask_rule": "First 10 months train (with tickets still open at month-10 cutoff administratively censored at month-10 cutoff); final 2 months test.",
-        "split_seeds": [101, 202, 303],
+        "split_seeds": [101],
         "unseen_entity_rule": "Unseen complaint types draw from hierarchical prior.",
         "pair_derivation_rule": "Not applicable."
       },
@@ -1708,7 +1725,9 @@
         "uncertainty_method": "Paired day-block bootstrap (95% CI).",
         "practical_margin": {
           "type": "absolute_delta_lpd_nats_per_obs",
-          "margin_nats": null,
+          "margin_nats": 0.02,
+          "sensitivity_margin_nats": 0.05,
+          "convention_note": "Study convention (exp(0.02)=1.0202, exp(0.05)=1.0513 geometric mean predictive likelihood ratio); not an externally anchored operational minimum. Pending Phase 3 v0.2 sign-off.",
           "resolved": false
         },
         "secondary_metrics": ["sla_binary_nll", "borough_wait_rank_sensitivity", "censoring_understatement_pct"]
@@ -1877,7 +1896,7 @@
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
         "cutoff_or_mask_rule": "Global inspection-date cutoff at 80th percentile.",
-        "split_seeds": [101, 202, 303],
+        "split_seeds": [101],
         "unseen_entity_rule": "New restaurants draw from hierarchical prior.",
         "pair_derivation_rule": "Not applicable."
       },
@@ -1931,10 +1950,11 @@
       ],
       "source": {
         "urls": [
-          "https://raw.githubusercontent.com/propublica/compas-analysis/master/compas-scores-two-years.csv"
+          "https://raw.githubusercontent.com/propublica/compas-analysis/c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec/compas-scores-two-years.csv"
         ],
         "objects": ["compas-scores-two-years.csv (corrected from v1.0 compas-scores-raw.csv)"],
-        "version_or_pin": "propublica/compas-analysis@master",
+        "version_or_pin": "propublica/compas-analysis@c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec (2016-05-22)",
+        "immutable_pin": "git:propublica/compas-analysis@c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec:compas-scores-two-years.csv",
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["id"],

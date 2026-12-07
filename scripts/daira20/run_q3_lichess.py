@@ -27,10 +27,12 @@ from __future__ import annotations
 
 import math
 import re
+from functools import partial
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 
 try:
     from scripts.daira20.common import (
@@ -43,8 +45,9 @@ try:
         marginal_binary_nll_from_draws,
         paired_cluster_bootstrap_diff,
         predict_judge_bt_draws,
-        predict_l2_logistic,
         run_with_convergence_retry,
+        safe_predict_l2_logistic,
+        sample_judge_bt_worker,
     )
     from scripts.daira20.validate_registry import evaluate_domain_scorecard
 except ImportError:
@@ -58,12 +61,13 @@ except ImportError:
         marginal_binary_nll_from_draws,
         paired_cluster_bootstrap_diff,
         predict_judge_bt_draws,
-        predict_l2_logistic,
         run_with_convergence_retry,
+        safe_predict_l2_logistic,
+        sample_judge_bt_worker,
     )
     from validate_registry import evaluate_domain_scorecard  # type: ignore[no-redef]
 
-from midas_eval.models.judge_bt_midas import build_pairwise_design, fit_judge_bt_midas
+from midas_eval.models.judge_bt_midas import build_pairwise_design
 
 Q3_PINNED_URL = (
     "https://raw.githubusercontent.com/rfordatascience/tidytuesday/"
@@ -95,8 +99,31 @@ def parse_time_control_bucket(time_increment: Any) -> str:
     return "classical"
 
 
-def clean_lichess_df(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Validate and filter Lichess chess table to unique rated decisive games."""
+def _trailing_zeros_score(val: float) -> int:
+    """Count trailing zeros in integer millisecond timestamp (fewer = higher unrounded precision)."""
+    if not math.isfinite(val):
+        return 99
+    s = str(round(val))
+    return len(s) - len(s.rstrip("0"))
+
+
+def clean_lichess_df(
+    raw_df: pd.DataFrame,
+    *,
+    deduplicate_identical_or_ts_only: bool = False,
+    max_ts_rounding_delta_ms: float = 1e7,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Validate and filter Lichess chess table to unique rated decisive games.
+
+    When `deduplicate_identical_or_ts_only=True`, exact duplicates and duplicate `game_id`s
+    sharing identical substantive fields (`rated, winner, time_increment, white_id, black_id,
+    white_rating, black_rating`) whose timestamps differ ONLY within `max_ts_rounding_delta_ms`
+    (default `1e7` ms — accommodating scientific-notation rounding up to ~4.9M ms verified in
+    upstream Kaggle/TidyTuesday `chess.csv`) are deduplicated in a strictly row-order-invariant
+    manner (selecting the higher-precision unrounded millisecond timestamp, tie-broken
+    deterministically by `(start_time, end_time)`). Substantive conflicts or timestamp
+    discrepancies exceeding `max_ts_rounding_delta_ms` fail loudly with `ValueError`.
+    """
     required = {
         "game_id",
         "rated",
@@ -121,8 +148,56 @@ def clean_lichess_df(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]
 
     # Check duplicate game_id before filtering
     dup_ids = int(work["game_id"].duplicated().sum())
+    dup_max_start_delta_ms = 0.0
+    dup_max_end_delta_ms = 0.0
     if dup_ids > 0:
-        raise ValueError(f"Lichess table contains {dup_ids} duplicate game_id rows; deduplicate explicitly.")
+        if not deduplicate_identical_or_ts_only:
+            raise ValueError(f"Lichess table contains {dup_ids} duplicate game_id rows; deduplicate explicitly.")
+        substantive_cols = ["rated", "winner", "time_increment", "white_id", "black_id", "white_rating", "black_rating"]
+        work["_st_num"] = pd.to_numeric(work["start_time"], errors="coerce")
+        work["_et_num"] = pd.to_numeric(work["end_time"], errors="coerce")
+        dup_sub = work[work["game_id"].duplicated(keep=False)]
+        bad_gids: list[Any] = []
+        ts_conflict_gids: list[Any] = []
+        for gid, grp in dup_sub.groupby("game_id", sort=False):
+            if any(grp[c].nunique(dropna=False) > 1 for c in substantive_cols):
+                bad_gids.append(gid)
+                continue
+            st_vals = grp["_st_num"].to_numpy(dtype=np.float64)
+            et_vals = grp["_et_num"].to_numpy(dtype=np.float64)
+            if not (np.all(np.isfinite(st_vals)) and np.all(np.isfinite(et_vals))):
+                ts_conflict_gids.append(gid)
+                continue
+            d_st = float(np.max(st_vals) - np.min(st_vals))
+            d_et = float(np.max(et_vals) - np.min(et_vals))
+            dup_max_start_delta_ms = max(dup_max_start_delta_ms, d_st)
+            dup_max_end_delta_ms = max(dup_max_end_delta_ms, d_et)
+            if d_st > max_ts_rounding_delta_ms or d_et > max_ts_rounding_delta_ms:
+                ts_conflict_gids.append(gid)
+        if bad_gids:
+            raise ValueError(
+                f"Lichess table has {len(bad_gids)} duplicate game_id rows with substantive outcome/player conflicts: {bad_gids[:5]}"
+            )
+        if ts_conflict_gids:
+            raise ValueError(
+                f"Lichess table has {len(ts_conflict_gids)} duplicate game_id rows exceeding "
+                f"max_ts_rounding_delta_ms={max_ts_rounding_delta_ms}: {ts_conflict_gids[:5]}"
+            )
+        # Strictly row-order-invariant selection: prefer higher millisecond precision, then deterministic (st, et)
+        work["_tz_rank"] = [
+            _trailing_zeros_score(st) + _trailing_zeros_score(et)
+            for st, et in zip(
+                work["_st_num"].to_numpy(dtype=np.float64),
+                work["_et_num"].to_numpy(dtype=np.float64),
+                strict=True,
+            )
+        ]
+        work = (
+            work.sort_values(["game_id", "_tz_rank", "_st_num", "_et_num"], kind="mergesort")
+            .drop_duplicates(subset=["game_id"], keep="first")
+            .drop(columns=["_st_num", "_et_num", "_tz_rank"])
+            .reset_index(drop=True)
+        )
 
     # Filter rated == True (accept boolean True or string 'TRUE')
     rated_bool = work["rated"].map(
@@ -162,6 +237,8 @@ def clean_lichess_df(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]
     meta = {
         "n_raw": n_raw,
         "n_duplicate_ids": dup_ids,
+        "dup_max_start_delta_ms": dup_max_start_delta_ms,
+        "dup_max_end_delta_ms": dup_max_end_delta_ms,
         "n_unrated_excluded": n_unrated,
         "n_invalid_ts_or_selfplay_excluded": n_invalid_rows,
         "n_draws_excluded": n_draws,
@@ -206,16 +283,22 @@ def split_lichess_chronological(
     return train_df, test_df, info
 
 
-def _encode_bt_diff(df: pd.DataFrame, players: tuple[str, ...]) -> np.ndarray:
-    """Design matrix `e_white - e_black` mapped strictly by training player universe."""
+def _encode_bt_diff(df: pd.DataFrame, players: tuple[str, ...]) -> sparse.csr_matrix:
+    """Sparse design matrix `e_white - e_black` mapped strictly by training player universe."""
     p_map = {k: i for i, k in enumerate(players)}
-    X = np.zeros((len(df), len(players)), dtype=np.float64)
+    rows: list[int] = []
+    cols: list[int] = []
+    data: list[float] = []
     for row_idx, (wa, bb) in enumerate(zip(df["model_a"].astype(str), df["model_b"].astype(str), strict=True)):
         if wa in p_map:
-            X[row_idx, p_map[wa]] += 1.0
+            rows.append(row_idx)
+            cols.append(p_map[wa])
+            data.append(1.0)
         if bb in p_map:
-            X[row_idx, p_map[bb]] -= 1.0
-    return X
+            rows.append(row_idx)
+            cols.append(p_map[bb])
+            data.append(-1.0)
+    return sparse.csr_matrix((data, (rows, cols)), shape=(len(df), len(players)), dtype=np.float64)
 
 
 def fit_q3_baselines(
@@ -249,7 +332,7 @@ def fit_q3_baselines(
         dtype=np.float64,
     )[:, None]
     sum_fit = fit_l2_logistic(x_sum_tr, y_tr, l2_penalty=1e-4, fit_intercept=True)
-    p_summary = predict_l2_logistic(sum_fit, x_sum_te)
+    p_summary, sum_ok = safe_predict_l2_logistic(sum_fit, x_sum_te)
 
     # 2. Equal-information frozen-history L2 Bradley-Terry (White intercept + player skills)
     players = tuple(sorted(set(train_df["model_a"].astype(str)) | set(train_df["model_b"].astype(str))))
@@ -258,36 +341,49 @@ def fit_q3_baselines(
 
     # Chronological inner 80/20 split on training games to select L2 penalty
     inner_cut = max(1, round(0.80 * len(train_df)))
-    best_l2 = l2_grid[0]
+    best_l2: float | None = None
     best_val_nll = math.inf
     inner_scores: dict[float, float] = {}
+    failed_l2s: list[float] = []
     for l2 in l2_grid:
         if inner_cut < len(train_df):
             sub_fit = fit_l2_logistic(X_bt_tr[:inner_cut], y_tr[:inner_cut], l2_penalty=l2, fit_intercept=True)
-            sub_p = predict_l2_logistic(sub_fit, X_bt_tr[inner_cut:])
-            v_nll = float(binary_nll_per_obs(y_tr[inner_cut:], sub_p).mean())
+            sub_p, sub_ok = safe_predict_l2_logistic(sub_fit, X_bt_tr[inner_cut:])
+            v_nll = float(binary_nll_per_obs(y_tr[inner_cut:], sub_p).mean()) if sub_ok else math.nan
         else:
+            sub_ok = True
             v_nll = 0.0
         inner_scores[float(l2)] = v_nll
-        if v_nll < best_val_nll:
+        if sub_ok and math.isfinite(v_nll) and v_nll < best_val_nll:
             best_val_nll = v_nll
             best_l2 = l2
+        elif not sub_ok:
+            failed_l2s.append(float(l2))
+
+    inner_cv_all_failed = best_l2 is None
+    if best_l2 is None:
+        best_l2 = float(max(l2_grid))
 
     frozen_bt_fit = fit_l2_logistic(X_bt_tr, y_tr, l2_penalty=best_l2, fit_intercept=True)
-    p_domain_equal_info = predict_l2_logistic(frozen_bt_fit, X_bt_te)
+    p_domain_equal_info, dom_ok = safe_predict_l2_logistic(frozen_bt_fit, X_bt_te)
 
     # 3. Richer-information operational reference (pre-game Lichess ratings, NOT equal-info!)
     x_rat_tr = (train_df["rating_diff"].to_numpy(dtype=np.float64) / 400.0)[:, None]
     x_rat_te = (test_df["rating_diff"].to_numpy(dtype=np.float64) / 400.0)[:, None]
     rat_fit = fit_l2_logistic(x_rat_tr, y_tr, l2_penalty=1e-4, fit_intercept=True)
-    p_richer_info_glicko = predict_l2_logistic(rat_fit, x_rat_te)
+    p_richer_info_glicko, glicko_ok = safe_predict_l2_logistic(rat_fit, x_rat_te)
 
     return {
         "p_summary": p_summary,
         "p_domain_equal_info": p_domain_equal_info,
         "p_richer_info_glicko": p_richer_info_glicko,
+        "summary_converged": sum_ok,
+        "domain_converged": dom_ok,
+        "glicko_converged": glicko_ok,
         "selected_bt_l2": float(best_l2),
         "inner_val_nll_by_l2": inner_scores,
+        "inner_val_failed_l2s": failed_l2s,
+        "inner_cv_all_failed": inner_cv_all_failed,
     }
 
 
@@ -296,12 +392,16 @@ def evaluate_q3_dataset(
     *,
     train_fraction: float = 0.70,
     n_temporal_blocks: int = 20,
+    deduplicate_identical_or_ts_only: bool = False,
     attempts: list[dict[str, Any]] | None = None,
     bootstrap_seed: int = FROZEN_BOOTSTRAP_SEED,
     bootstrap_reps: int = FROZEN_BOOTSTRAP_REPS,
+    enforce_hard_deadline: bool = True,
 ) -> dict[str, Any]:
     """Run full Q3 Lichess contract pipeline on supplied DataFrame (synthetic or approved data)."""
-    clean_df, clean_meta = clean_lichess_df(raw_df)
+    clean_df, clean_meta = clean_lichess_df(
+        raw_df, deduplicate_identical_or_ts_only=deduplicate_identical_or_ts_only
+    )
     train_df, test_df, split_info = split_lichess_chronological(clean_df, train_fraction=train_fraction)
     y_test = test_df["y_a_wins"].to_numpy(dtype=np.float64)
 
@@ -311,61 +411,98 @@ def evaluate_q3_dataset(
     glicko_losses = binary_nll_per_obs(y_test, base["p_richer_info_glicko"])
 
     train_design = build_pairwise_design(train_df, judge_col="judge_group", require_style_cols=False)
-
-    def _fit(chains: int, tune: int, draws: int, target_accept: float, sampler_seed: int):
-        _, idata = fit_judge_bt_midas(
-            train_design,
-            include_style_covariates=False,
-            include_position_bias=True,
-            include_self_preference=False,
-            include_judge_temperature=True,
-            kappa_identifiability="zero_sum",
-            draws=draws,
-            tune=tune,
-            chains=chains,
-            target_accept=target_accept,
-            random_seed=sampler_seed,
-        )
-        return idata
-
-    status, idata, retry_logs = run_with_convergence_retry(_fit, Q3_HEADLINE_VARS, attempts=attempts)
-    p_draws = predict_judge_bt_draws(
-        idata,
+    fit_worker = partial(
+        sample_judge_bt_worker,
         train_design,
-        test_df,
-        judge_col="judge_group",
-        include_position_bias=True,
-        include_judge_temperature=True,
-        seed=bootstrap_seed,
+        {
+            "include_style_covariates": False,
+            "include_position_bias": True,
+            "include_self_preference": False,
+            "include_judge_temperature": True,
+            "kappa_identifiability": "zero_sum",
+        },
+        0,
     )
-    midas_mean, midas_losses, p_midas_bar = marginal_binary_nll_from_draws(y_test, p_draws)
 
-    # Single declared temporal-block cluster bootstrap over contiguous chronological test blocks
-    n_blocks = min(n_temporal_blocks, len(test_df))
-    block_ids = [f"block_{int(i * n_blocks // len(test_df)):02d}" for i in range(len(test_df))]
+    status, idata, retry_logs = run_with_convergence_retry(
+        fit_worker,
+        Q3_HEADLINE_VARS,
+        attempts=attempts,
+        enforce_hard_deadline=enforce_hard_deadline,
+    )
 
-    boot_vs_summary = paired_cluster_bootstrap_diff(
-        block_ids, summary_losses, midas_losses, seed=bootstrap_seed, n_boot=bootstrap_reps
-    )
-    boot_vs_domain = paired_cluster_bootstrap_diff(
-        block_ids, domain_losses, midas_losses, seed=bootstrap_seed, n_boot=bootstrap_reps
-    )
-    boot_vs_glicko = paired_cluster_bootstrap_diff(
-        block_ids, glicko_losses, midas_losses, seed=bootstrap_seed, n_boot=bootstrap_reps
-    )
+    summary_valid = bool(base.get("summary_converged", True))
+    domain_valid = bool(base.get("domain_converged", True))
+    glicko_valid = bool(base.get("glicko_converged", True))
+
+    if idata is not None:
+        p_draws = predict_judge_bt_draws(
+            idata,
+            train_design,
+            test_df,
+            judge_col="judge_group",
+            include_position_bias=True,
+            include_judge_temperature=True,
+            seed=bootstrap_seed,
+        )
+        midas_mean: float | None
+        midas_mean, midas_losses, p_midas_bar = marginal_binary_nll_from_draws(y_test, p_draws)
+
+        n_blocks = min(n_temporal_blocks, len(test_df))
+        block_ids = [f"block_{int(i * n_blocks // len(test_df)):02d}" for i in range(len(test_df))]
+
+        boot_vs_summary: dict[str, Any] | None = (
+            paired_cluster_bootstrap_diff(
+                block_ids, summary_losses, midas_losses, seed=bootstrap_seed, n_boot=bootstrap_reps
+            )
+            if summary_valid
+            else None
+        )
+        boot_vs_domain: dict[str, Any] | None = (
+            paired_cluster_bootstrap_diff(
+                block_ids, domain_losses, midas_losses, seed=bootstrap_seed, n_boot=bootstrap_reps
+            )
+            if domain_valid
+            else None
+        )
+        boot_vs_glicko: dict[str, Any] | None = (
+            paired_cluster_bootstrap_diff(
+                block_ids, glicko_losses, midas_losses, seed=bootstrap_seed, n_boot=bootstrap_reps
+            )
+            if glicko_valid
+            else None
+        )
+        midas_brier: float | None = binary_brier_score(y_test, p_midas_bar)
+        midas_ece: float | None = binary_ece(y_test, p_midas_bar)
+    else:
+        midas_mean = None
+        boot_vs_summary = None
+        boot_vs_domain = None
+        boot_vs_glicko = None
+        midas_brier = None
+        midas_ece = None
+
+    sum_mean: float | None = float(summary_losses.mean()) if summary_valid else None
+    dom_mean: float | None = float(domain_losses.mean()) if domain_valid else None
+    glicko_mean: float | None = float(glicko_losses.mean()) if glicko_valid else None
 
     scorecard = evaluate_domain_scorecard(
         domain_id="Q3",
         execution_status=status,
         score_family="binary_nll",
         midas_score=midas_mean,
-        summary_baseline_score=float(summary_losses.mean()),
-        domain_baseline_score=float(domain_losses.mean()),
+        summary_baseline_score=sum_mean if sum_mean is not None else math.nan,
+        domain_baseline_score=dom_mean if dom_mean is not None else math.nan,
         diagnostics={
             "clean_meta": clean_meta,
             "split_info": split_info,
             "retry_logs": retry_logs,
-            "richer_info_glicko_nll": float(glicko_losses.mean()),
+            "summary_converged": summary_valid,
+            "domain_converged": domain_valid,
+            "glicko_converged": glicko_valid,
+            "inner_val_failed_l2s": base.get("inner_val_failed_l2s", []),
+            "inner_cv_all_failed": bool(base.get("inner_cv_all_failed", False)),
+            "richer_info_glicko_nll": glicko_mean if glicko_mean is not None else math.nan,
         },
         ranking_sensitivity={"note": "Static frozen-history player strength sensitivity."},
     )
@@ -374,12 +511,18 @@ def evaluate_q3_dataset(
         "execution_status": scorecard.execution_status,
         "vs_summary_band": scorecard.vs_summary_band,
         "vs_domain_band": scorecard.vs_domain_band,
-        "summary_nll_mean": float(summary_losses.mean()),
-        "domain_equal_info_nll_mean": float(domain_losses.mean()),
-        "richer_info_glicko_nll_mean": float(glicko_losses.mean()),
+        "summary_converged": summary_valid,
+        "domain_converged": domain_valid,
+        "glicko_converged": glicko_valid,
+        "selected_bt_l2": base.get("selected_bt_l2"),
+        "inner_val_failed_l2s": base.get("inner_val_failed_l2s", []),
+        "inner_cv_all_failed": bool(base.get("inner_cv_all_failed", False)),
+        "summary_nll_mean": sum_mean,
+        "domain_equal_info_nll_mean": dom_mean,
+        "richer_info_glicko_nll_mean": glicko_mean,
         "midas_nll_mean": midas_mean,
-        "midas_brier": binary_brier_score(y_test, p_midas_bar),
-        "midas_ece": binary_ece(y_test, p_midas_bar),
+        "midas_brier": midas_brier,
+        "midas_ece": midas_ece,
         "bootstrap_vs_summary": boot_vs_summary,
         "bootstrap_vs_domain": boot_vs_domain,
         "bootstrap_vs_richer_info_glicko": boot_vs_glicko,

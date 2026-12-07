@@ -555,3 +555,623 @@ def test_d05_u3_eurovision_ballots_split_and_orientation_invariance() -> None:
         * (theta[:, m_map[row0["model_a"]]] - theta[:, m_map[row0["model_b"]]])
     )
     assert np.allclose(p_fwd[:, 0], expected0, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# Upgrade #4 + R02-F01..F05 Regression Tests
+# ---------------------------------------------------------------------------
+def _slow_sleep_worker(chains: int, tune: int, draws: int, target_accept: float, seed: int):
+    import time
+
+    time.sleep(4.0)
+
+
+def test_upgrade4_judge_bt_binomial_aggregation_exact_logp_and_guard() -> None:
+    """Sufficient Binomial aggregation in judge_bt_midas preserves exact logp differences."""
+    pytest.importorskip("pymc")
+    pairs = pd.DataFrame(
+        {
+            "model_a": ["A", "A", "A", "B", "B", "C", "A", "A"],
+            "model_b": ["B", "B", "B", "C", "C", "A", "B", "B"],
+            "judge_group": ["J", "J", "J", "T", "T", "J", "T", "T"],
+            "y_a_wins": [1, 1, 0, 1, 0, 1, 0, 1],
+            "len_a": [100, 100, 100, 100, 100, 100, 100, 100],
+            "len_b": [100, 100, 100, 100, 100, 100, 100, 100],
+            "fmt_a": [0, 0, 0, 0, 0, 0, 0, 0],
+            "fmt_b": [0, 0, 0, 0, 0, 0, 0, 0],
+        }
+    )
+    design = build_pairwise_design(pairs, judge_col="judge_group", require_style_cols=True)
+    m_row = build_judge_bt_midas_model(
+        design,
+        include_style_covariates=False,
+        include_position_bias=True,
+        include_self_preference=False,
+        include_judge_temperature=True,
+        kappa_identifiability="zero_sum",
+        use_binomial_aggregation=False,
+    )
+    m_bin = build_judge_bt_midas_model(
+        design,
+        include_style_covariates=False,
+        include_position_bias=True,
+        include_self_preference=False,
+        include_judge_temperature=True,
+        kappa_identifiability="zero_sum",
+        use_binomial_aggregation=True,
+    )
+    pt1 = m_row.initial_point()
+    pt2 = {k: (v + 0.15 if k != "theta_raw" else v * 0.0 + np.array([0.2, -0.1])) for k, v in pt1.items()}
+    diff_row = m_row.compile_logp()(pt2) - m_row.compile_logp()(pt1)
+    diff_bin = m_bin.compile_logp()(pt2) - m_bin.compile_logp()(pt1)
+    assert np.isclose(diff_row, diff_bin, atol=1e-11)
+
+    # Guard: varying style covariates MUST fail loudly when use_binomial_aggregation=True
+    varying = pairs.copy()
+    varying["len_a"] = [100, 200, 150, 120, 180, 90, 110, 130]
+    d_var = build_pairwise_design(varying, judge_col="judge_group", require_style_cols=True)
+    with pytest.raises(ValueError, match="use_binomial_aggregation"):
+        build_judge_bt_midas_model(d_var, include_style_covariates=True, use_binomial_aggregation=True)
+
+
+def test_r02_f01_hard_deadline_terminates_overlong_worker_without_retry() -> None:
+    """R02-F01: positive hard deadline kills overlong worker cleanly and never escalates."""
+    import time
+
+    t0 = time.perf_counter()
+    status, idata, logs = common.run_with_convergence_retry(
+        _slow_sleep_worker,
+        headline_vars=["mu_acc"],
+        attempts=[
+            {"attempt": 1, "chains": 2, "tune": 10, "draws": 10, "target_accept": 0.90, "sampler_seed": 1, "runtime_cap_sec": 0.5},
+            {"attempt": 2, "chains": 2, "tune": 10, "draws": 10, "target_accept": 0.95, "sampler_seed": 2, "runtime_cap_sec": 5.0},
+        ],
+        enforce_hard_deadline=True,
+    )
+    wall = time.perf_counter() - t0
+    assert status == "RUNTIME_CAPPED"
+    assert idata is None
+    assert len(logs) == 1
+    assert logs[0]["terminated_at_deadline"] is True
+    assert wall < 3.2  # killed well before 4.0s sleep finishes!
+
+
+def test_r02_f02_strict_diagnostics_and_q6_separated_theta_fail() -> None:
+    """R02-F02: missing vars, NaN r_hat, missing diverging, and Q6 separated theta all fail."""
+    import arviz as az
+
+    rng = np.random.default_rng(123)
+    good = rng.normal(0.0, 1.0, size=(4, 400))
+    good_div = np.zeros((4, 400), dtype=bool)
+
+    # 1. Missing requested variable fails
+    id_missing = az.from_dict({"posterior": {"mu_acc": good}, "sample_stats": {"diverging": good_div}})
+    d_miss = common.check_convergence_gate(id_missing, ["mu_acc", "sigma_theta"])
+    assert d_miss["passed_gate"] is False
+    assert "missing_posterior_var:sigma_theta" in d_miss["failure_reasons"]
+
+    # 2. Constant chain -> NaN r_hat fails loudly (not silently skipped by pandas!)
+    id_nan = az.from_dict(
+        {"posterior": {"mu_acc": np.ones((4, 100))}, "sample_stats": {"diverging": np.zeros((4, 100), dtype=bool)}}
+    )
+    d_nan = common.check_convergence_gate(id_nan, ["mu_acc"])
+    assert d_nan["passed_gate"] is False
+    assert any("nonfinite_diagnostic" in r for r in d_nan["failure_reasons"])
+
+    # 3. Missing sample_stats.diverging fails loudly
+    id_nodiv = az.from_dict({"posterior": {"mu_acc": good}})
+    d_nodiv = common.check_convergence_gate(id_nodiv, ["mu_acc"])
+    assert d_nodiv["passed_gate"] is False
+    assert "missing_diverging_stat" in d_nodiv["failure_reasons"]
+
+    # 4. Exact Mira R02 Q6 separated-theta counterexample fails under Q6_HEADLINE_VARS
+    assert "theta" in q6.Q6_HEADLINE_VARS
+    sep_theta = np.stack(
+        [
+            rng.normal(-4.0, 0.05, size=(400, 3)),
+            rng.normal(-4.0, 0.05, size=(400, 3)),
+            rng.normal(4.0, 0.05, size=(400, 3)),
+            rng.normal(4.0, 0.05, size=(400, 3)),
+        ]
+    )
+    id_q6_sep = az.from_dict(
+        {
+            "posterior": {
+                "mu_acc": good,
+                "sigma_theta": np.abs(good) + 0.1,
+                "sigma_task_acc": np.abs(good) + 0.1,
+                "theta": sep_theta,
+            },
+            "sample_stats": {"diverging": good_div},
+        }
+    )
+    d_q6 = common.check_convergence_gate(id_q6_sep, q6.Q6_HEADLINE_VARS)
+    assert d_q6["passed_gate"] is False
+    assert d_q6["max_rhat"] > 1.5
+
+
+def test_r02_f03_failed_baseline_propagates_to_invalid_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R02-F03: non-converged domain baseline yields INVALID_BASELINE while keeping MIDAS/summary valid."""
+    orig_fit = common.fit_l2_logistic
+
+    def _fail_domain_fit(X, y, **kwargs):
+        res = orig_fit(X, y, **kwargs)
+        return common.L2LogisticFit(
+            intercept=res.intercept, coef=res.coef, l2_penalty=res.l2_penalty, converged=False
+        )
+
+    monkeypatch.setattr(q2, "fit_l2_logistic", _fail_domain_fit)
+
+    rng = np.random.default_rng(11)
+    rows = [
+        {
+            "id": f"P{p:02d}",
+            "item": f"I{i:02d}",
+            "btype": "curse",
+            "situ": "self",
+            "mode": "want",
+            "r2": "Y" if rng.uniform() < 0.5 else "N",
+        }
+        for p in range(6)
+        for i in range(4)
+    ]
+    clean_df, _ = q2.clean_verbagg_df(pd.DataFrame(rows))
+    mask = q2.make_q2_cell_mask(clean_df, observed_fraction=0.50, seed=101)
+    base = q2.fit_q2_baselines(clean_df.loc[mask], clean_df.loc[~mask], seed=101)
+    assert base["domain_converged"] is False
+    assert base["inner_cv_all_failed"] is True
+    assert base["summary_converged"] is True
+
+    # Confirm scorecard marks domain comparison INVALID_BASELINE without breaking summary or execution_status
+    card = val.evaluate_domain_scorecard(
+        domain_id="Q2",
+        execution_status="VALID_CONVERGED",
+        score_family="binary_nll",
+        midas_score=0.55,
+        summary_baseline_score=0.65,
+        domain_baseline_score=math.nan,
+    )
+    assert card.execution_status == "VALID_CONVERGED"
+    assert card.vs_summary_band == "GAIN"
+    assert card.vs_domain_band == "INVALID_BASELINE"
+
+
+def test_r02_f04_u3_quarantines_missing_malformed_and_conflicting_ballots() -> None:
+    """R02-F04: missing/malformed points never become 0; conflicting duplicates quarantine ballot."""
+    entries = pd.DataFrame(
+        [{"year": 2018, "section": "grand-final", "artist_country": c} for c in ("Sweden", "Italy", "Israel", "Netherlands")]
+    )
+    votes = pd.DataFrame(
+        [
+            # Intact ballot: France J (Israel=12, Sweden=10 -> Italy & Netherlands are legitimate structural 0s)
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "France", "to_country": "Israel", "points": 12, "duplicate": "0"},
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "France", "to_country": "Sweden", "points": 10, "duplicate": "false"},
+            # Damaged ballot: Germany J has missing points for Italy -> MUST quarantine entire Germany J ballot!
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Germany", "to_country": "Israel", "points": 12, "duplicate": ""},
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Germany", "to_country": "Italy", "points": np.nan, "duplicate": ""},
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Germany", "to_country": "Sweden", "points": 10, "duplicate": ""},
+            # Malformed ballot: Spain J has out-of-set point value 9 -> MUST quarantine entire Spain J ballot!
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Spain", "to_country": "Israel", "points": 9, "duplicate": ""},
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Spain", "to_country": "Sweden", "points": 10, "duplicate": ""},
+            # Conflicting duplicate ballot: UK J has Israel=12 AND Israel=1 -> MUST quarantine entire UK J ballot!
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "UK", "to_country": "Israel", "points": 12, "duplicate": ""},
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "UK", "to_country": "Israel", "points": 1, "duplicate": ""},
+            {"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "UK", "to_country": "Sweden", "points": 10, "duplicate": ""},
+        ]
+    )
+    ballots, meta = u3.prepare_eurovision_ballots(entries, votes, min_year=2016, max_year=2019)
+    assert meta["n_damaged_ballots_quarantined"] == 2  # Germany J + Spain J
+    assert meta["n_conflicting_duplicate_ballots_quarantined"] == 1  # UK J
+    assert meta["n_ballots"] == 1
+    assert set(ballots["ballot_id"]) == {"2018::France::J"}
+    # Reversing input row order yields identical quarantine & ballots!
+    ballots_rev, meta_rev = u3.prepare_eurovision_ballots(entries, votes.iloc[::-1], min_year=2016, max_year=2019)
+    assert meta_rev["n_ballots"] == 1
+    assert ballots.equals(ballots_rev)
+
+
+def test_r02_f05_q6_pooled_per_arm_count_lpd_and_end_to_end_failure_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R02-F05 + Acceptance #6: verify unequal-fold per-arm pooling, same-arm delta-lpd, and E2E failure paths."""
+    # 1. Exact Mira R02 unequal-fold counterexample: 1 arm at log(0.1) + 3 arms at log(0.9)
+    #    Equal-fold mean = -1.20397..., true per-arm pooled mean = -0.65467...
+    r_f0, n_f0 = np.array([1.0]), np.array([1.0])
+    r_f1, n_f1 = np.array([1.0, 1.0, 1.0]), np.array([1.0, 1.0, 1.0])
+    _, lpd_f0 = q6.joint_binomial_count_lpd_per_arm(r_f0, n_f0, np.array([[0.1]]))
+    _, lpd_f1 = q6.joint_binomial_count_lpd_per_arm(r_f1, n_f1, np.array([[0.9, 0.9, 0.9]]))
+    pooled_arm_mean = float(np.concatenate([lpd_f0, lpd_f1]).mean())
+    equal_fold_mean = 0.5 * (float(lpd_f0.mean()) + float(lpd_f1.mean()))
+    assert np.isclose(pooled_arm_mean, (math.log(0.1) + 3.0 * math.log(0.9)) / 4.0, atol=1e-12)
+    assert abs(pooled_arm_mean - equal_fold_mean) > 0.5
+
+    # 2. End-to-end evaluate_q6_dataset with mocked sampler: verify pooled count delta-lpd AND INVALID_BASELINE path
+    arms = pd.DataFrame(
+        [
+            {"StudyID": f"S{s:02d}", "Drug": d, "responders": 10 + (s % 5), "randomized_n": 20}
+            for s in range(6)
+            for d in ("placebo", "drug_a", "drug_b")
+        ]
+    )
+
+    def _mock_retry_ok(fit_fn, headline_vars, **kwargs):
+        return "VALID_CONVERGED", SimpleNamespace(mock=True), [{"attempt": 1, "passed_gate": True}]
+
+    def _mock_predict_q6(idata, train_design, test_df, **kwargs):
+        return np.full((8, len(test_df)), 0.55, dtype=np.float64)
+
+    orig_q6_fit = q6.fit_l2_logistic
+
+    def _fail_q6_dom(X, y, **kwargs):
+        res = orig_q6_fit(X, y, **kwargs)
+        return common.L2LogisticFit(intercept=res.intercept, coef=res.coef, l2_penalty=res.l2_penalty, converged=False)
+
+    monkeypatch.setattr(q6, "run_with_convergence_retry", _mock_retry_ok)
+    monkeypatch.setattr(q6, "predict_agent_midas_draws", _mock_predict_q6)
+    monkeypatch.setattr(q6, "fit_l2_logistic", _fail_q6_dom)
+
+    res_q6 = q6.evaluate_q6_dataset(
+        arms, n_folds=2, split_seeds=(101,), bootstrap_reps=50, enforce_hard_deadline=False
+    )
+    assert res_q6["execution_status"] == "VALID_CONVERGED"
+    assert res_q6["vs_domain_band"] == "INVALID_BASELINE"
+    assert res_q6["vs_summary_band"] in {"GAIN", "NEAR-TIE", "INTERMEDIATE", "LOSS"}
+    assert math.isfinite(res_q6["secondary_count_delta_lpd_vs_summary"])
+    assert res_q6["secondary_count_delta_lpd_vs_domain"] is None  # masked because domain_converged=False!
+    assert res_q6["bootstrap_vs_domain"] is None
+
+    # 3. End-to-end RUNTIME_CAPPED (idata=None) path in evaluate_q6_dataset & evaluate_q3_dataset (no crash!)
+    def _mock_retry_capped(fit_fn, headline_vars, **kwargs):
+        return "RUNTIME_CAPPED", None, [{"attempt": 1, "terminated_at_deadline": True, "passed_gate": False}]
+
+    monkeypatch.setattr(q6, "run_with_convergence_retry", _mock_retry_capped)
+    res_q6_cap = q6.evaluate_q6_dataset(
+        arms, n_folds=2, split_seeds=(101,), bootstrap_reps=50, enforce_hard_deadline=False
+    )
+    assert res_q6_cap["execution_status"] == "RUNTIME_CAPPED"
+    assert res_q6_cap["vs_summary_band"] == "UNAVAILABLE"
+    assert res_q6_cap["vs_domain_band"] == "UNAVAILABLE"
+    assert res_q6_cap["midas_nll_mean"] is None
+
+    # 4. End-to-end RUNTIME_CAPPED & INVALID_BASELINE in evaluate_q3_dataset
+    q3_rows = pd.DataFrame(
+        [
+            {
+                "game_id": f"G{i:03d}",
+                "rated": True,
+                "start_time": 1_000_000 + i * 1000,
+                "end_time": 1_000_000 + i * 1000 + 500,
+                "winner": "white" if i % 2 == 0 else "black",
+                "white_id": f"P{i % 4}",
+                "black_id": f"P{(i + 1) % 4}",
+                "white_rating": 1500 + (i % 4) * 50,
+                "black_rating": 1500 + ((i + 1) % 4) * 50,
+                "time_increment": "5+0",
+            }
+            for i in range(40)
+        ]
+    )
+    monkeypatch.setattr(q3, "run_with_convergence_retry", _mock_retry_capped)
+    res_q3_cap = q3.evaluate_q3_dataset(q3_rows, bootstrap_reps=50, enforce_hard_deadline=False)
+    assert res_q3_cap["execution_status"] == "RUNTIME_CAPPED"
+    assert res_q3_cap["vs_summary_band"] == "UNAVAILABLE"
+    assert res_q3_cap["vs_domain_band"] == "UNAVAILABLE"
+    assert res_q3_cap["midas_nll_mean"] is None
+
+
+def _fast_ok_worker(chains: int, tune: int, draws: int, target_accept: float, seed: int) -> dict[str, int]:
+    return {"chains": chains, "draws": draws, "seed": seed}
+
+
+def _exploding_worker(chains: int, tune: int, draws: int, target_accept: float, seed: int) -> None:
+    raise RuntimeError("synthetic_worker_boom")
+
+
+def _attempt1_bad_attempt2_slow_worker(chains: int, tune: int, draws: int, target_accept: float, seed: int):
+    import time
+
+    import arviz as az
+
+    if seed == 1:
+        # Attempt 1 finishes quickly with unconverged constant chains (NaN r_hat)
+        return az.from_dict(
+            {"posterior": {"mu_acc": np.ones((2, 20))}, "sample_stats": {"diverging": np.zeros((2, 20), dtype=bool)}}
+        )
+    # Attempt 2 exceeds hard deadline
+    time.sleep(4.0)
+    return None
+
+
+def test_preaudit_upgrade4_gradients_self_pref_swap_and_guards() -> None:
+    """Verify Upgrade #4 gradient parity, self_pref + swap invariance, fmt guard, and NaN self_pref guard."""
+    from dataclasses import replace
+
+    pytest.importorskip("pymc")
+    pairs = pd.DataFrame(
+        {
+            "model_a": ["A", "A", "A", "B", "B", "C", "A", "A"],
+            "model_b": ["B", "B", "B", "C", "C", "A", "B", "B"],
+            "judge_group": ["J", "J", "J", "T", "T", "J", "T", "T"],
+            "y_a_wins": [1, 1, 0, 1, 0, 1, 0, 1],
+            "len_a": [100, 100, 100, 100, 100, 100, 100, 100],
+            "len_b": [100, 100, 100, 100, 100, 100, 100, 100],
+            "fmt_a": [0, 0, 0, 0, 0, 0, 0, 0],
+            "fmt_b": [0, 0, 0, 0, 0, 0, 0, 0],
+        }
+    )
+    design = build_pairwise_design(pairs, judge_col="judge_group", self_pref_map={"A": "J", "B": "T"}, require_style_cols=True)
+    m_row = build_judge_bt_midas_model(
+        design,
+        include_style_covariates=False,
+        include_position_bias=False,
+        include_self_preference=True,
+        include_judge_temperature=True,
+        kappa_identifiability="zero_sum",
+        use_binomial_aggregation=False,
+    )
+    m_bin = build_judge_bt_midas_model(
+        design,
+        include_style_covariates=False,
+        include_position_bias=False,
+        include_self_preference=True,
+        include_judge_temperature=True,
+        kappa_identifiability="zero_sum",
+        use_binomial_aggregation=True,
+    )
+    pt = m_row.initial_point()
+    g_row = m_row.compile_dlogp()(pt)
+    g_bin = m_bin.compile_dlogp()(pt)
+    assert np.allclose(g_row, g_bin, atol=1e-11)
+
+    # Exact (A, B) swap invariance under use_binomial_aggregation=True
+    swapped = pairs.copy()
+    swapped["model_a"], swapped["model_b"] = pairs["model_b"], pairs["model_a"]
+    swapped["y_a_wins"] = 1 - pairs["y_a_wins"]
+    d_sw = build_pairwise_design(swapped, judge_col="judge_group", self_pref_map={"A": "J", "B": "T"}, require_style_cols=True)
+    m_sw = build_judge_bt_midas_model(
+        d_sw,
+        include_style_covariates=False,
+        include_position_bias=False,
+        include_self_preference=True,
+        include_judge_temperature=True,
+        kappa_identifiability="zero_sum",
+        use_binomial_aggregation=True,
+    )
+    assert np.isclose(m_bin.compile_logp()(pt), m_sw.compile_logp()(pt), atol=1e-10)
+
+    # Guard on non-zero delta_fmt and non-finite self_pref_sign
+    fmt_var = pairs.copy()
+    fmt_var["fmt_a"] = [1, 0, 1, 0, 1, 0, 1, 0]
+    d_fmt = build_pairwise_design(fmt_var, judge_col="judge_group", require_style_cols=True)
+    with pytest.raises(ValueError, match="use_binomial_aggregation"):
+        build_judge_bt_midas_model(d_fmt, include_style_covariates=True, use_binomial_aggregation=True)
+
+    d_nan_s = replace(design, self_pref_sign=np.array([np.nan] + [0.0] * (len(pairs) - 1)))
+    with pytest.raises(ValueError, match="self_pref_sign"):
+        build_judge_bt_midas_model(
+            d_nan_s, include_style_covariates=False, include_self_preference=True, use_binomial_aggregation=True
+        )
+
+
+def test_preaudit_r02_f01_roundtrip_error_attempt2_cap_and_worker_pickle() -> None:
+    """Verify R02-F01 success round-trip, error propagation, Attempt-2 cap idata=None, and worker pickling."""
+    import pickle
+    from functools import partial
+
+    import arviz as az
+
+    ok, payload, _ = common.run_with_hard_deadline(_fast_ok_worker, args=(2, 5, 5, 0.9, 7), timeout_sec=10.0)
+    assert ok is True
+    assert payload == {"chains": 2, "draws": 5, "seed": 7}
+
+    with pytest.raises(RuntimeError, match="synthetic_worker_boom"):
+        common.run_with_hard_deadline(_exploding_worker, args=(2, 5, 5, 0.9, 7), timeout_sec=10.0)
+
+    # Attempt 1 fails convergence, Attempt 2 hits hard deadline -> MUST return idata=None (not Attempt 1's idata!)
+    status, idata, logs = common.run_with_convergence_retry(
+        _attempt1_bad_attempt2_slow_worker,
+        headline_vars=["mu_acc"],
+        attempts=[
+            {"attempt": 1, "chains": 2, "tune": 5, "draws": 5, "target_accept": 0.90, "sampler_seed": 1, "runtime_cap_sec": 10.0},
+            {"attempt": 2, "chains": 2, "tune": 5, "draws": 5, "target_accept": 0.95, "sampler_seed": 2, "runtime_cap_sec": 0.5},
+        ],
+        enforce_hard_deadline=True,
+    )
+    assert status == "RUNTIME_CAPPED"
+    assert idata is None
+    assert len(logs) == 2
+    assert logs[1]["terminated_at_deadline"] is True
+
+    # Post-fit runtime cap (enforce_hard_deadline=False) MUST set passed_gate=False and idata=None
+    rng = np.random.default_rng(7)
+    good_id = az.from_dict(
+        {"posterior": {"mu_acc": rng.normal(size=(4, 300))}, "sample_stats": {"diverging": np.zeros((4, 300), dtype=bool)}}
+    )
+    st_pf, id_pf, logs_pf = common.run_with_convergence_retry(
+        lambda *_: good_id,
+        headline_vars=["mu_acc"],
+        attempts=[{"attempt": 1, "chains": 4, "tune": 10, "draws": 10, "target_accept": 0.9, "sampler_seed": 1, "runtime_cap_sec": -1.0}],
+        enforce_hard_deadline=False,
+    )
+    assert st_pf == "RUNTIME_CAPPED"
+    assert id_pf is None
+    assert logs_pf[0]["passed_gate"] is False
+
+    # Confirm both top-level runner worker partials pickle cleanly for Windows spawn
+    w1 = partial(common.sample_agent_midas_worker, None, None, 0)
+    w2 = partial(common.sample_judge_bt_worker, None, {"include_position_bias": False}, 0)
+    assert pickle.loads(pickle.dumps(w1)).func is common.sample_agent_midas_worker
+    assert pickle.loads(pickle.dumps(w2)).func is common.sample_judge_bt_worker
+
+
+def test_preaudit_r02_f04_u3_tokens_and_completeness_and_q3_order_invariance() -> None:
+    """Verify U3 float 1.0/t/y/unknown tokens + 10-finalist completeness quarantine, and Q3 dup order invariance."""
+    assert u3._is_duplicate_flag(1.0) is True
+    assert u3._is_duplicate_flag(0.0) is False
+    assert u3._is_duplicate_flag("t") is True
+    assert u3._is_duplicate_flag("y") is True
+    with pytest.raises(ValueError, match="Unrecognized duplicate flag"):
+        u3._is_duplicate_flag("maybe")
+
+    # 10-finalist Eurovision contest: test intact complete ballot vs truncated ballot vs duplicate-12 ballot
+    finalists = [f"C{i:02d}" for i in range(12)]
+    entries = pd.DataFrame([{"year": 2018, "section": "grand-final", "artist_country": c} for c in finalists])
+    canonical = [12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
+    rows = []
+    # Voter1: exact canonical 10 awards -> VALID (2 remaining finalists become structural 0s)
+    for c, pts in zip(finalists[:10], canonical, strict=True):
+        rows.append({"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Voter1", "to_country": c, "points": pts, "duplicate": 0.0})
+    # Voter2: truncated ballot (only 12 and 10) -> QUARANTINED!
+    rows.append({"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Voter2", "to_country": "C00", "points": 12, "duplicate": ""})
+    rows.append({"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Voter2", "to_country": "C01", "points": 10, "duplicate": ""})
+    # Voter3: duplicate positive award (two 12s) -> QUARANTINED!
+    for c, pts in zip(finalists[:10], [12, 12, 8, 7, 6, 5, 4, 3, 2, 1], strict=True):
+        rows.append({"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Voter3", "to_country": c, "points": pts, "duplicate": ""})
+    # Duplicate-flagged float 1.0 row for Voter1 -> dropped cleanly
+    rows.append({"year": 2018, "semi_final": "f", "jury_or_televoting": "J", "from_country": "Voter1", "to_country": "C00", "points": 1, "duplicate": 1.0})
+
+    bal, meta = u3.prepare_eurovision_ballots(entries, pd.DataFrame(rows))
+    assert meta["n_duplicate_flagged_dropped"] == 1
+    assert meta["n_incomplete_or_dup_award_ballots_quarantined"] == 2
+    assert set(bal["ballot_id"]) == {"2018::Voter1::J"}
+
+    # Q3 row-order-invariant timestamp-rounding deduplication + large conflict ValueError
+    g_rows = pd.DataFrame(
+        [
+            {"game_id": "G1", "rated": True, "start_time": 1502550000000, "end_time": 1502550600000, "winner": "white", "time_increment": "5+0", "white_id": "A", "black_id": "B", "white_rating": 1500, "black_rating": 1500},
+            {"game_id": "G1", "rated": True, "start_time": 1502549123456, "end_time": 1502549723456, "winner": "white", "time_increment": "5+0", "white_id": "A", "black_id": "B", "white_rating": 1500, "black_rating": 1500},
+        ]
+    )
+    c_fwd, m_fwd = q3.clean_lichess_df(g_rows, deduplicate_identical_or_ts_only=True)
+    c_rev, _ = q3.clean_lichess_df(g_rows.iloc[::-1], deduplicate_identical_or_ts_only=True)
+    assert c_fwd.equals(c_rev)
+    assert float(c_fwd.loc[0, "start_time"]) == 1502549123456.0  # picked higher-precision unrounded timestamp!
+    assert m_fwd["dup_max_start_delta_ms"] < 1e7
+
+    bad_ts = g_rows.copy()
+    bad_ts.loc[1, "start_time"] = 1502550000000 + 5e7
+    with pytest.raises(ValueError, match="max_ts_rounding_delta_ms"):
+        q3.clean_lichess_df(bad_ts, deduplicate_identical_or_ts_only=True)
+
+
+def test_preaudit_r02_f05_xlsx_loader_and_e2e_invalid_baseline_all_runners(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Q6 dynamic 'DATA' xlsx loader + 22-drug regex, and E2E INVALID_BASELINE + non-finite safety across Q2/Q3/Q6/U3."""
+    import zipfile
+
+    # 1. Build a minimal synthetic .xlsx with a decoy sheet1 and real 'DATA' sheet2 via workbook.xml + rels
+    xlsx = tmp_path / "mini_griselda.xlsx"
+    with zipfile.ZipFile(xlsx, "w") as zf:
+        zf.writestr(
+            "xl/workbook.xml",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            '<sheets>'
+            '<sheet name="NOTES" sheetId="1" r:id="rId1"/>'
+            '<sheet name="DATA" sheetId="2" r:id="rId2"/>'
+            '</sheets></workbook>',
+        )
+        zf.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>'
+            '</Relationships>',
+        )
+        zf.writestr("xl/worksheets/sheet1.xml", '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>')
+        zf.writestr(
+            "xl/worksheets/sheet2.xml",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>Note</t></is></c></row>'
+            '<row r="2"><c r="A2" t="inlineStr"><is><t>Sub</t></is></c></row>'
+            '<row r="3">'
+            '<c r="A3" t="inlineStr"><is><t>StudyID</t></is></c>'
+            '<c r="C3" t="inlineStr"><is><t>Drug</t></is></c>'
+            '<c r="D3" t="inlineStr"><is><t>No_randomised</t></is></c>'
+            '<c r="E3" t="inlineStr"><is><t>Responders</t></is></c>'
+            '<c r="F3" t="inlineStr"><is><t>IMPUTED?</t></is></c>'
+            '</row>'
+            '<row r="4"><c r="A4" t="inlineStr"><is><t>S1</t></is></c><c r="C4" t="inlineStr"><is><t>venlafaxine XR 75-150mg</t></is></c><c r="D4"><v>100</v></c><c r="E4"><v>59.999999999</v></c><c r="F4"><v>0</v></c></row>'
+            '<row r="5"><c r="A5" t="inlineStr"><is><t>S1</t></is></c><c r="C5" t="inlineStr"><is><t>venlafaxine IR 75-150mg</t></is></c><c r="D5"><v>96</v></c><c r="E5"><v>44</v></c><c r="F5"><v>1</v></c></row>'
+            '<row r="6"><c r="A6" t="inlineStr"><is><t>S2</t></is></c><c r="C6" t="inlineStr"><is><t>paroxetine CR 25mg</t></is></c><c r="D6"><v>80</v></c><c r="E6"><v>40</v></c><c r="F6"><v>0</v></c></row>'
+            '<row r="7"><c r="A7" t="inlineStr"><is><t>S2</t></is></c><c r="C7" t="inlineStr"><is><t>bupropion XL 300mg</t></is></c><c r="D7"><v>80</v></c><c r="E7"><v>33.12</v></c><c r="F7"><v>1</v></c></row>'
+            '<row r="8"><c r="A8" t="inlineStr"><is><t>S2</t></is></c><c r="C8" t="inlineStr"><is><t>placebo</t></is></c><c r="D8" t="inlineStr"><is><t>*</t></is></c><c r="E8" t="inlineStr"><is><t>*</t></is></c><c r="F8"><v>0</v></c></row>'
+            '</sheetData></worksheet>',
+        )
+    df_x, meta_x = q6.load_cipriani_griselda_xlsx(xlsx)
+    assert meta_x["xlsx_sheet_path"] == "xl/worksheets/sheet2.xml"
+    assert meta_x["n_exact_integer_arms"] == 3
+    assert meta_x["n_direct_responder_arms_included"] == 2
+    assert meta_x["n_imputed_responder_arms_included"] == 1
+    assert meta_x["n_fractional_backcalc_arms_excluded"] == 1
+    assert meta_x["n_missing_or_star_arms_excluded"] == 1
+    assert set(df_x["Drug"]) == {"venlafaxine", "paroxetine"}
+    assert int(df_x.loc[0, "responders"]) == 60  # IEEE-754 snap
+
+    # 2. E2E INVALID_BASELINE + non-finite failed L2 safety across Q2, Q3, and U3 (with mocked sampler)
+    def _mock_ok(fit_fn, headline_vars, **kwargs):
+        return "VALID_CONVERGED", SimpleNamespace(mock=True), [{"attempt": 1, "passed_gate": True}]
+
+    def _nan_failed_fit(X, y, **kwargs):
+        return common.L2LogisticFit(intercept=math.nan, coef=np.full(X.shape[1], math.nan), l2_penalty=1.0, converged=False)
+
+    # Q2 E2E failed non-finite domain baseline -> VALID_CONVERGED, vs_summary valid, vs_domain INVALID_BASELINE, no crash!
+    q2_rows = pd.DataFrame(
+        [{"id": f"P{p}", "item": f"I{i}", "btype": "curse", "situ": "self", "mode": "want", "r2": "Y" if (p + i) % 2 == 0 else "N"} for p in range(6) for i in range(4)]
+    )
+    monkeypatch.setattr(q2, "run_with_convergence_retry", _mock_ok)
+    monkeypatch.setattr(q2, "predict_agent_midas_draws", lambda idata, tr, te, **kw: np.full((6, len(te)), 0.55))
+    monkeypatch.setattr(q2, "fit_l2_logistic", _nan_failed_fit)
+    res_q2 = q2.evaluate_q2_dataset(q2_rows, observed_fraction=0.5, split_seeds=(101,), bootstrap_reps=50, enforce_hard_deadline=False)
+    assert res_q2["execution_status"] == "VALID_CONVERGED"
+    assert res_q2["domain_converged"] is False
+    assert res_q2["vs_domain_band"] == "INVALID_BASELINE"
+    assert res_q2["bootstrap_vs_domain"] is None
+    assert res_q2["vs_summary_band"] != "INVALID_BASELINE"
+
+    # Q3 E2E failed non-finite baseline -> exposes summary/domain/glicko_converged flags cleanly without crashing!
+    q3_rows = pd.DataFrame(
+        [
+            {"game_id": f"G{i:03d}", "rated": True, "start_time": 1_000_000 + i * 1000, "end_time": 1_000_000 + i * 1000 + 500, "winner": "white" if i % 2 == 0 else "black", "white_id": f"P{i % 4}", "black_id": f"P{(i + 1) % 4}", "white_rating": 1500, "black_rating": 1500, "time_increment": "5+0"}
+            for i in range(40)
+        ]
+    )
+    monkeypatch.setattr(q3, "run_with_convergence_retry", _mock_ok)
+    monkeypatch.setattr(q3, "predict_judge_bt_draws", lambda idata, tr, te, **kw: np.full((6, len(te)), 0.55))
+    monkeypatch.setattr(q3, "fit_l2_logistic", _nan_failed_fit)
+    res_q3 = q3.evaluate_q3_dataset(q3_rows, bootstrap_reps=50, enforce_hard_deadline=False)
+    assert res_q3["execution_status"] == "VALID_CONVERGED"
+    assert res_q3["domain_converged"] is False
+    assert res_q3["glicko_converged"] is False
+    assert res_q3["vs_domain_band"] == "INVALID_BASELINE"
+    assert res_q3["bootstrap_vs_domain"] is None
+    assert res_q3["bootstrap_vs_richer_info_glicko"] is None
+
+    # U3 E2E failed non-finite baseline + RUNTIME_CAPPED path
+    entries_u3 = pd.DataFrame([{"year": 2018, "section": "grand-final", "artist_country": c} for c in ("A", "B", "C", "D")])
+    v_rows = []
+    for v in [f"V{i}" for i in range(10)]:
+        for ch in ("J", "T"):
+            v_rows.append({"year": 2018, "semi_final": "f", "jury_or_televoting": ch, "from_country": v, "to_country": "A", "points": 12, "duplicate": ""})
+            v_rows.append({"year": 2018, "semi_final": "f", "jury_or_televoting": ch, "from_country": v, "to_country": "B", "points": 10, "duplicate": ""})
+    votes_u3 = pd.DataFrame(v_rows)
+    monkeypatch.setattr(u3, "run_with_convergence_retry", _mock_ok)
+    monkeypatch.setattr(u3, "predict_judge_bt_draws", lambda idata, tr, te, **kw: np.full((6, len(te)), 0.55))
+    monkeypatch.setattr(u3, "fit_l2_logistic", _nan_failed_fit)
+    res_u3 = u3.evaluate_u3_dataset(entries_u3, votes_u3, n_folds=2, split_seeds=(101,), bootstrap_reps=50, enforce_hard_deadline=False)
+    assert res_u3["execution_status"] == "VALID_CONVERGED"
+    assert res_u3["domain_converged"] is False
+    assert res_u3["vs_domain_band"] == "INVALID_BASELINE"
+    assert res_u3["bootstrap_vs_domain"] is None
+    assert math.isfinite(res_u3["midas_brier_mean"])
+
+    monkeypatch.setattr(u3, "run_with_convergence_retry", lambda *a, **k: ("RUNTIME_CAPPED", None, [{"attempt": 1, "terminated_at_deadline": True}]))
+    res_u3_cap = u3.evaluate_u3_dataset(entries_u3, votes_u3, n_folds=2, split_seeds=(101,), bootstrap_reps=50, enforce_hard_deadline=False)
+    assert res_u3_cap["execution_status"] == "RUNTIME_CAPPED"
+    assert res_u3_cap["vs_summary_band"] == "UNAVAILABLE"
+    assert res_u3_cap["midas_nll_mean"] is None
+
+
+
