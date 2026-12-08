@@ -1,0 +1,64 @@
+{
+  "updated_utc": "2026-12-08T01:28:29Z",
+  "datasets": [
+    {
+      "domain": "Q7",
+      "rel_path": "Q7_ai4i/ai4i2020.csv",
+      "url": "https://archive.ics.uci.edu/ml/machine-learning-databases/00601/ai4i2020.csv",
+      "pin": "uci:00601:ai4i2020.csv",
+      "bytes": 522048,
+      "sha256": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e",
+      "retrieved_started_utc": "2026-12-08T00:18:26Z",
+      "retrieved_completed_utc": "2026-12-08T00:18:27Z"
+    },
+    {
+      "domain": "Q8",
+      "rel_path": "Q8_rain/weatherAUS.csv",
+      "url": "https://raw.githubusercontent.com/tjkyner/australian-rain-prediction/4da78b87fb67d441ecd6e847b68bc768e00c852c/weatherAUS.csv",
+      "pin": "git:tjkyner/australian-rain-prediction@4da78b87fb67d441ecd6e847b68bc768e00c852c:weatherAUS.csv",
+      "bytes": 14094055,
+      "sha256": "573fd715cd69fcacc4df32024d823b450ae3edaae7e8ff2eeb623adbed424014",
+      "retrieved_started_utc": "2026-12-08T00:18:27Z",
+      "retrieved_completed_utc": "2026-12-08T00:18:29Z"
+    },
+    {
+      "domain": "Q9",
+      "rel_path": "Q9_credit/default_of_credit_card_clients.zip",
+      "url": "https://archive.ics.uci.edu/static/public/350/default+of+credit+card+clients.zip",
+      "pin": "uci:350:default+of+credit+card+clients.zip::default of credit card clients.xls",
+      "bytes": 5539494,
+      "sha256": "56c885f84457f6680f8438f02bfcdac9579323d8a94465ee5f26e32baa727602",
+      "retrieved_started_utc": "2026-12-08T00:18:29Z",
+      "retrieved_completed_utc": "2026-12-08T00:18:32Z",
+      "extracted_rel_path": "Q9_credit/default of credit card clients.xls",
+      "extracted_bytes": 5539328,
+      "extracted_sha256": "30c6be3abd8dcfd3e6096c828bad8c2f011238620f5369220bd60cfc82700933"
+    },
+    {
+      "domain": "U9",
+      "rel_path": "U9_compas/compas-scores-two-years.csv",
+      "url": "https://raw.githubusercontent.com/propublica/compas-analysis/c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec/compas-scores-two-years.csv",
+      "pin": "git:propublica/compas-analysis@c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec:compas-scores-two-years.csv",
+      "bytes": 2546489,
+      "sha256": "c451db85908b2f7fef1d83203bedf6b71ecda0d5af468d82ae62178f91d0cc7d",
+      "retrieved_started_utc": "2026-12-08T00:18:32Z",
+      "retrieved_completed_utc": "2026-12-08T00:18:33Z"
+    },
+    {
+      "domain": "U8",
+      "rel_path": "U8_restaurants/dohmh_43nn_pn8j_2024_2025.csv",
+      "url": "https://data.cityofnewyork.us/resource/43nn-pn8j.csv",
+      "pin": "socrata:nyc:43nn-pn8j:sha256=44b1086f709ca6875237a62ac05be2884fdbb7c2a87e7e820be116d51d8de1a2",
+      "bytes": 21716578,
+      "sha256": "44b1086f709ca6875237a62ac05be2884fdbb7c2a87e7e820be116d51d8de1a2"
+    },
+    {
+      "domain": "U6",
+      "rel_path": "U6_311/nyc311_erm2_nwe9_2025_1pct.csv",
+      "url": "https://data.cityofnewyork.us/resource/erm2-nwe9.csv",
+      "pin": "socrata:nyc:erm2-nwe9:sha256=b7b9b52a13be1e48b6f260476cef67a12870e27c23a5ee792c7fec03992db829",
+      "bytes": 3422547,
+      "sha256": "b7b9b52a13be1e48b6f260476cef67a12870e27c23a5ee792c7fec03992db829"
+    }
+  ]
+}

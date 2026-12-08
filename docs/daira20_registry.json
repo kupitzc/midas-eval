@@ -745,7 +745,7 @@
       "field": "Industrial Reliability & Predictive Maintenance (Synthetic Benchmark)",
       "dataset": "UCI AI4I 2020 Synthetic Predictive Maintenance",
       "is_synthetic": true,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -847,7 +847,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero Q7 raw data accessed prior to v0.2 freeze commit)."
+        "notes": "Phase 3 v0.2 pre-data contract frozen at c39ea1d prior to fetch (SHA-256 dc6630cd...). Executed in Cannon 3 (cannon3_v02_summary.json): CONVERGENCE_FAILED (4/15 folds passed, M=3 funnel; bands UNAVAILABLE/UNAVAILABLE)."
       },
       "survival": {
         "applicable": false,
@@ -866,7 +866,7 @@
       "field": "Meteorology & Multi-Station Probabilistic Verification",
       "dataset": "Australian Rain Verification (49 Weather Stations)",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -968,7 +968,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero Q8 raw data accessed prior to v0.2 freeze commit)."
+        "notes": "Phase 3 v0.2 pre-data contract frozen at c39ea1d prior to fetch (SHA-256 573fd715...). Executed in Cannon 3 (cannon3_v02_summary.json): VALID_CONVERGED (Attempt 1, 261s, rhat=1.0158, div=0); GAIN vs Summary (+28.60%) / LOSS vs HistGBDT (-6.92%)."
       },
       "survival": {
         "applicable": false,
@@ -987,7 +987,7 @@
       "field": "Quantitative Credit Risk & Consumer Default",
       "dataset": "UCI Default of Credit Card Clients (UCI 350)",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -1087,7 +1087,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero Q9 raw data accessed prior to v0.2 freeze commit)."
+        "notes": "Phase 3 v0.2 pre-data contract frozen at c39ea1d prior to fetch (extracted .xls SHA-256 30c6be3a...). Executed in Cannon 3 (cannon3_v02_summary.json): VALID_CONVERGED (15/15 folds Attempt 1, max_rhat=1.0184, div=0); GAIN vs Summary (+11.15%) / LOSS vs HistGBDT (-6.24%)."
       },
       "survival": {
         "applicable": false,
@@ -1721,7 +1721,7 @@
       "field": "Municipal Civic Operations (311 Service Equity)",
       "dataset": "NYC Open Data 311 Service Requests (Fixed 2025 1% Subsample)",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -1822,7 +1822,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero U6 raw data accessed prior to v0.2 freeze commit)."
+        "notes": "Phase 3 v0.2 pre-data contract frozen at c39ea1d prior to Socrata stream (3,655,759 scanned -> 36,200 kept, SHA-256 b7b9b52a..., u6_snapshot_receipt.json). Executed in Cannon 3 (cannon3_v02_summary.json): CONVERGENCE_FAILED (Attempt 2 rhat=1.0074, ESS=404.9, failed strictly on 2 divergences > 0; bands UNAVAILABLE/UNAVAILABLE)."
       },
       "survival": {
         "applicable": true,
@@ -1938,7 +1938,7 @@
       "field": "Municipal Food-Safety & Restaurant Grading",
       "dataset": "NYC DOHMH Restaurant Inspection Results (`43nn-pn8j`, 2024-2025)",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -2037,7 +2037,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero U8 raw data accessed prior to v0.2 freeze commit)."
+        "notes": "Phase 3 v0.2 pre-data contract frozen at c39ea1d prior to Socrata fetch (158,890 rows, SHA-256 44b1086f..., u8_snapshot_receipt.json). Executed in Cannon 3 (cannon3_v02_summary.json): VALID_CONVERGED (Attempt 2, rhat=1.0153, ESS=268.5, div=0); INTERMEDIATE vs Summary (+3.71%) / NEAR-TIE vs Sparse L2 (+0.10%)."
       },
       "survival": {
         "applicable": false,
@@ -2056,7 +2056,7 @@
       "field": "Criminal Justice Risk-Score Auditing (Pretrial)",
       "dataset": "ProPublica COMPAS Recidivism Analysis",
       "is_synthetic": false,
-      "data_access_status": "unaccessed_this_session_prior_unknown",
+      "data_access_status": "accessed_confirmatory",
       "readiness_status": "contract_drafted_pending_signoff",
       "blockers": [],
       "source": {
@@ -2158,7 +2158,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero U9 raw data accessed prior to v0.2 freeze commit)."
+        "notes": "Phase 3 v0.2 pre-data contract frozen at c39ea1d prior to fetch (SHA-256 c451db85...). Executed in Cannon 3 (cannon3_v02_summary.json): CONVERGENCE_FAILED (1/15 folds passed, M=6 race hierarchy w/ tiny n=11/31 strata; bands UNAVAILABLE/UNAVAILABLE)."
       },
       "survival": {
         "applicable": false,

@@ -3,8 +3,8 @@
 **Author:** Colin N. Kupitz, Ph.D.  
 **Amendment Date:** December 7, 2026  
 **Original Frozen Checkpoint:** [`d3508d0914fbe0613fd0ea3a52f12b221dbf9d0f`](https://github.com/kupitzc/midas-eval/commit/d3508d0914fbe0613fd0ea3a52f12b221dbf9d0f) (December 7, 2026, 10:38:56 AM PT)  
-**Status:** **AMENDMENT v1.1 (`rev 1.1.2`) — CANNON 2 RUN-1 PRESERVED @ `c370ce1`; `R02-F01..F05` REPAIRS SYNTHETIC-VERIFIED; PHASE 3 (`Q7–Q9, U6, U8, U9`) UNACCESSED PRE-DATA**  
-**Companion Files:** [`docs/PREREGISTRATION_DAIRA20.md`](PREREGISTRATION_DAIRA20.md) (v1.0 preserved) · [`docs/DAIRA20_ACCESS_AND_DEVIATIONS.md`](DAIRA20_ACCESS_AND_DEVIATIONS.md) · [`docs/DAIRA20_PHASE3_PLAN_V0_2.md`](DAIRA20_PHASE3_PLAN_V0_2.md) · [`docs/daira20_registry.json`](daira20_registry.json) (`rev 1.1.2`) · [`scripts/daira20/validate_registry.py`](../scripts/daira20/validate_registry.py)
+**Status:** **AMENDMENT v1.1 (`rev 1.2.0`) — CANNON 2 RUN-1 PRESERVED (`cannon2_summary.json`) + BOUNDED `Q6` POST-AUDIT RERUN (`cannon2_v1_1_2_postaudit.json`) + CANNON 3 `v0.2` EXECUTED @ `c39ea1d` (`cannon3_v02_summary.json`)**  
+**Companion Files:** [`docs/DAIRA20_CONSOLIDATED_RESULTS.md`](DAIRA20_CONSOLIDATED_RESULTS.md) · [`docs/PREREGISTRATION_DAIRA20.md`](PREREGISTRATION_DAIRA20.md) (v1.0 preserved) · [`docs/DAIRA20_ACCESS_AND_DEVIATIONS.md`](DAIRA20_ACCESS_AND_DEVIATIONS.md) · [`docs/DAIRA20_PHASE3_PLAN_V0_2.md`](DAIRA20_PHASE3_PLAN_V0_2.md) · [`docs/daira20_registry.json`](daira20_registry.json) (`rev 1.2.0`) · [`scripts/daira20/validate_registry.py`](../scripts/daira20/validate_registry.py)
 
 ---
 

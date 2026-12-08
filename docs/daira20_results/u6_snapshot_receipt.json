@@ -1,0 +1,103 @@
+{
+  "domain": "U6",
+  "dataset_view_id": "erm2-nwe9",
+  "endpoint": "https://data.cityofnewyork.us/resource/erm2-nwe9.csv",
+  "soql_select": "unique_key,created_date,closed_date,agency,complaint_type,borough,status",
+  "soql_window": "created_date >= '2025-01-01T00:00:00' AND created_date < '2026-01-01T00:00:00'",
+  "soql_order": "unique_key",
+  "subsample_rule": "int(sha256(str(unique_key).encode()).hexdigest()[:8], 16) % 100 == 0",
+  "page_size": 50000,
+  "pages_fetched": 80,
+  "retrieved_started_utc": "2026-12-08T00:19:44Z",
+  "retrieved_completed_utc": "2026-12-08T01:28:29Z",
+  "schema_columns": [
+    "unique_key",
+    "created_date",
+    "closed_date",
+    "agency",
+    "complaint_type",
+    "borough",
+    "status"
+  ],
+  "total_2025_rows_scanned": 3655759,
+  "kept_1pct_rows": 36200,
+  "unique_keys_kept": 36200,
+  "duplicate_kept_keys": 0,
+  "month_breakdown": [
+    {
+      "month_start": "2025-01-01T00:00:00",
+      "month_end": "2025-02-01T00:00:00",
+      "scanned_rows": 348241,
+      "kept_1pct_rows": 3473
+    },
+    {
+      "month_start": "2025-02-01T00:00:00",
+      "month_end": "2025-03-01T00:00:00",
+      "scanned_rows": 255420,
+      "kept_1pct_rows": 2537
+    },
+    {
+      "month_start": "2025-03-01T00:00:00",
+      "month_end": "2025-04-01T00:00:00",
+      "scanned_rows": 281284,
+      "kept_1pct_rows": 2779
+    },
+    {
+      "month_start": "2025-04-01T00:00:00",
+      "month_end": "2025-05-01T00:00:00",
+      "scanned_rows": 272600,
+      "kept_1pct_rows": 2658
+    },
+    {
+      "month_start": "2025-05-01T00:00:00",
+      "month_end": "2025-06-01T00:00:00",
+      "scanned_rows": 295109,
+      "kept_1pct_rows": 2896
+    },
+    {
+      "month_start": "2025-06-01T00:00:00",
+      "month_end": "2025-07-01T00:00:00",
+      "scanned_rows": 306489,
+      "kept_1pct_rows": 3085
+    },
+    {
+      "month_start": "2025-07-01T00:00:00",
+      "month_end": "2025-08-01T00:00:00",
+      "scanned_rows": 315940,
+      "kept_1pct_rows": 3125
+    },
+    {
+      "month_start": "2025-08-01T00:00:00",
+      "month_end": "2025-09-01T00:00:00",
+      "scanned_rows": 304091,
+      "kept_1pct_rows": 2996
+    },
+    {
+      "month_start": "2025-09-01T00:00:00",
+      "month_end": "2025-10-01T00:00:00",
+      "scanned_rows": 302782,
+      "kept_1pct_rows": 3026
+    },
+    {
+      "month_start": "2025-10-01T00:00:00",
+      "month_end": "2025-11-01T00:00:00",
+      "scanned_rows": 336697,
+      "kept_1pct_rows": 3262
+    },
+    {
+      "month_start": "2025-11-01T00:00:00",
+      "month_end": "2025-12-01T00:00:00",
+      "scanned_rows": 304950,
+      "kept_1pct_rows": 3048
+    },
+    {
+      "month_start": "2025-12-01T00:00:00",
+      "month_end": "2026-01-01T00:00:00",
+      "scanned_rows": 332156,
+      "kept_1pct_rows": 3315
+    }
+  ],
+  "bytes": 3422547,
+  "sha256": "b7b9b52a13be1e48b6f260476cef67a12870e27c23a5ee792c7fec03992db829",
+  "local_rel_path": "data/raw/daira20/U6_311/nyc311_erm2_nwe9_2025_1pct.csv"
+}

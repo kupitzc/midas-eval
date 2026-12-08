@@ -1,0 +1,29 @@
+{
+  "domain": "U8",
+  "dataset_view_id": "43nn-pn8j",
+  "endpoint": "https://data.cityofnewyork.us/resource/43nn-pn8j.csv",
+  "soql_select": "camis,boro,cuisine_description,inspection_date,inspection_type,grade,violation_code,score,grade_date,record_date",
+  "soql_where": "inspection_date >= '2024-01-01T00:00:00' AND inspection_date < '2026-01-01T00:00:00'",
+  "soql_order": "camis,inspection_date,inspection_type,violation_code,:id",
+  "page_size": 50000,
+  "pages_fetched": 4,
+  "retrieved_started_utc": "2026-12-08T00:18:33Z",
+  "retrieved_completed_utc": "2026-12-08T00:19:44Z",
+  "schema_columns": [
+    "camis",
+    "boro",
+    "cuisine_description",
+    "inspection_date",
+    "inspection_type",
+    "grade",
+    "violation_code",
+    "score",
+    "grade_date",
+    "record_date"
+  ],
+  "raw_violation_rows": 158890,
+  "unique_inspection_keys_raw": 50740,
+  "bytes": 21716578,
+  "sha256": "44b1086f709ca6875237a62ac05be2884fdbb7c2a87e7e820be116d51d8de1a2",
+  "local_rel_path": "data/raw/daira20/U8_restaurants/dohmh_43nn_pn8j_2024_2025.csv"
+}
