@@ -344,10 +344,10 @@ def plot_fig18_stage4_retrospective_demos() -> None:
     ax.set_ylim(0.32, 0.392)
     ax.set_ylabel("Chronological Held-Out Binary NLL (Zoomed)")
     ax.set_title(
-        "A. Q8 Australian Rain (Dense: Median 2,320 Days/Station)\n"
-        "Stacked Beats GBDT(X) (+1.85%), While Station×Weather Interactions Remain (-3.84%)",
+        "A. Q8 Australian Rain (Dense, Nested Date-Blocked Retrospective)\n"
+        "Stacked Beats GBDT(X) (+1.85%), Trails GBDT(X + Station) (-3.84%)",
         fontweight="bold",
-        fontsize=9.8,
+        fontsize=9.6,
     )
     ci_gx = q8["paired_7day_block_ci_stacked_vs_gbdt_x"]
     ci_gxs = q8["paired_7day_block_ci_stacked_vs_gbdt_x_station"]
@@ -380,10 +380,10 @@ def plot_fig18_stage4_retrospective_demos() -> None:
     ax.set_ylim(0.238, 0.270)
     ax.set_ylabel("Chronological Held-Out Binary NLL (Zoomed)")
     ax.set_title(
-        "B. U8 NYC Restaurants (Sparse: 16,086 Train CAMIS, Max n=3)\n"
-        "GH-31 Stacked (2 Dims) Beats GBDT(X), GBDT(X+TE), and Edges Sparse L2",
+        "B. U8 NYC Restaurants (Sparse, Nested Date-Blocked Retrospective)\n"
+        "Exploratory GH-31 Stacked Beats GBDT(X+TE) (+1.22%); CI vs L2 Crosses 0",
         fontweight="bold",
-        fontsize=9.8,
+        fontsize=9.6,
     )
     st_u8 = u8["stacked_v03_fit"]
     nr_u8 = u8["gh_node_refinement_check"]
@@ -467,20 +467,20 @@ def plot_fig18_stage4_retrospective_demos() -> None:
     ax.set_ylim(0, 390.0)
     ax.set_ylabel("Attempt-2 Total Wall-Clock Time (Compile + Sample, sec)")
     ax.set_title(
-        "D. U6 NYC 311 (29.8k Train, 1,348 Censored): Exact Compression vs Hybrid GH\n"
-        "Exact Compression = 1.55× Faster (lpd=-3.7442 exact); Heavy Censoring Breaks GH-31",
+        "D. U6 NYC 311 (29.8k Train, 1,348 Censored): Compression & Diagnostics\n"
+        "Exact Comp. Passes (86.7s, 2.09× Cells); Failed Fits Excluded from Headline",
         fontweight="bold",
-        fontsize=9.6,
+        fontsize=9.5,
     )
     ax.text(
         0.025,
         0.96,
-        "Lossless compression: 28,485 → 13,607 cells (2.09×), Δlpd vs row = +5.2e-5 nats.\n"
-        "Hybrid GH-31 node refinement caught Δlogp(K31 vs K63) = 13.06 nats (heavy censored tasks).\n"
-        "*Prior ablation (sigma_psi ~ HN(0.5)) labeled separately from unchanged-prior speedups.",
+        "Lossless compression: 28,485 → 13,607 cells (2.09×); valid test_lpd = -3.7442.\n"
+        "Explicit row (div=1) & GH-31 (div=2, Δlogp K31/63 = 13.06 nats) failed gate -> excluded.\n"
+        "1.55× compares Attempt-2 wall clocks (no parity claim vs failed ref). *HN(0.5) ablation.",
         transform=ax.transAxes,
         va="top",
-        fontsize=7.5,
+        fontsize=7.4,
         bbox={"boxstyle": "round,pad=0.35", "facecolor": "#fef4e6", "edgecolor": "#a67c33"},
     )
 
@@ -494,10 +494,11 @@ def plot_fig18_stage4_retrospective_demos() -> None:
         0.5,
         0.005,
         "Post-DAIRA-20 exploratory retrospective demonstrations only; locked DAIRA-20 outcomes remain unchanged. "
-        "Strict gate: R̂ <= 1.02, bulk/tail ESS >= 200, divergences == 0.\n"
-        "Q8 & U8 use strictly nested 5-block chronological cross-fitting with inner-partition HGBDT tuning; all raw SHA-256 hashes verified at load.",
+        "Strict gate: R̂ <= 1.02, bulk/tail ESS >= 200, div == 0.\n"
+        "Q8 & U8 use nested 5-block date-blocked cross-fitting inside training (fold-local Q8 preprocessing; future outer test). "
+        "Raw SHA-256 verified against pinned digests before parsing.",
         ha="center",
-        fontsize=8.1,
+        fontsize=8.0,
         color="#475569",
         style="italic",
     )

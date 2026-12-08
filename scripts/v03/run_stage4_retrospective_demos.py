@@ -4,22 +4,28 @@ BOUNDARY DISCLOSURE:
     Strictly separate, post-DAIRA-20 exploratory v0.3 demonstrations. Does NOT reopen,
     overwrite, or alter any locked DAIRA-20 confirmatory outcome or result JSON.
     Reuses exact frozen DAIRA-20 splits, matched features, and paired cluster bootstraps,
-    verifying raw input SHA-256 hashes at consumption time.
+    enforcing pinned raw-input SHA-256 verification BEFORE parsing any CSV and suppressing
+    headline scores/intervals whenever a model's final MCMC attempt fails the declared
+    convergence gate (max_rhat <= 1.02, min_ess_bulk >= 200, min_ess_tail >= 200, div == 0).
 
 Demos:
     1. Q8 Australian Rain (49 stations, 109.4k -> 32.8k, dense seen-station regime):
-       Strictly nested 5-block chronological cross-fitted HistGBDT(X) (with 1-day buffer
-       matching t*-1d and fold-internal tuning) + hierarchical station residual alpha_station,
+       Nested 5-block date-blocked retrospective cross-fitting inside the pre-cutoff training
+       window (with 1-day buffer, fold-local imputation/scaling, and fold-internal tuning;
+       strictly separate future outer test) + hierarchical station residual alpha_station,
        compared against HistGBDT(X only) and HistGBDT(X + station) via paired 7-day block CIs.
-    2. U8 NYC DOHMH Restaurant Grading (18,038 CAMIS, 64.7% seen / 35.3% unseen):
-       Strictly nested 5-block chronological cross-fitted HistGBDT(boro, stage, cuisine) +
-       GH-marginalized hierarchical CAMIS residual alpha_camis (with K=15 vs K=31 refinement
-       check), compared against Summary, Sparse L2, HistGBDT(X only), and HistGBDT(X + TE CAMIS)
-       via paired CAMIS-clustered bootstrap sliced by training-only support buckets (0, 1, 2+).
-    3. U6 NYC 311 Administrative-Closure Duration (29.8k -> 6.3k, 877 train re-censored):
+    2. U8 NYC DOHMH Restaurant Grading (16,086 train CAMIS, 64.7% seen / 35.3% unseen):
+       Nested 5-block date-blocked retrospective cross-fitting inside the pre-cutoff training
+       window (strictly separate future outer test) + GH-marginalized hierarchical CAMIS
+       residual alpha_camis (with K=15/31/63 real-data node refinement), compared against
+       Summary, Sparse L2, HistGBDT(X only), and HistGBDT(X + TE CAMIS) via paired
+       CAMIS-clustered bootstrap sliced by training-only support buckets (0, 1, 2+).
+    3. U6 NYC 311 Administrative-Closure Duration (29.8k -> 6.3k, 1,348 train right-censored):
        (3A, UNCHANGED PRIORS) Exact lossless (n, mean_z, sse_z) uncensored compression vs
        row-level explicit vs hybrid closed-form + conjugate-centered GH marginalization (with
-       survival-weighted marginalized test lpd recovery & K=15/31/63 node-refinement check).
+       matched unseen-agency prior draws, survival-weighted marginalized test lpd recovery,
+       and K=15/31/63 real-data node refinement). Failed fits are preserved as diagnostics
+       and excluded from headline scores and predictive-parity intervals.
        (3B, SEPARATE PRIOR ABLATION) Small-M (M=6 boroughs) sigma_psi ~ HalfNormal(0.5) check.
 
 Saves structured receipts to ``docs/v03_results/stage4_retrospective_demos.json``.
@@ -31,6 +37,7 @@ import hashlib
 import json
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -97,12 +104,79 @@ HGBDT_GRID: tuple[dict[str, Any], ...] = (
 )
 
 
+PINNED_RAW_SHA256: dict[str, str] = {
+    "Q8": "573fd715cd69fcacc4df32024d823b450ae3edaae7e8ff2eeb623adbed424014",
+    "U8": "44b1086f709ca6875237a62ac05be2884fdbb7c2a87e7e820be116d51d8de1a2",
+    "U6": "b7b9b52a13be1e48b6f260476cef67a12870e27c23a5ee792c7fec03992db829",
+}
+HEADLINE_VALID = "VALID_HEADLINE"
+HEADLINE_EXCLUDED_FAILED = "EXCLUDED_FAILED_CONVERGENCE_GATE"
+
+
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def verify_pinned_sha256(path: Path, expected_sha256: str, *, label: str = "") -> str:
+    """Verify file SHA-256 against pinned digest BEFORE parsing; raises ValueError on mismatch."""
+    actual = _sha256_file(path)
+    expected = expected_sha256.strip().lower()
+    if actual != expected:
+        tag = f" ({label})" if label else ""
+        raise ValueError(
+            f"Pinned raw input SHA-256 mismatch{tag} for {path.name}: "
+            f"expected {expected}, got {actual}. Refusing to parse unverified input."
+        )
+    return actual
+
+
+def gate_headline_score(validity_pass: bool, score: float | None) -> tuple[str, float | None]:
+    """Suppress headline score when a model's final MCMC attempt fails the convergence gate."""
+    if not validity_pass:
+        return HEADLINE_EXCLUDED_FAILED, None
+    return HEADLINE_VALID, (None if score is None else float(score))
+
+
+def gate_headline_comparison(
+    base_valid: bool,
+    cand_valid: bool,
+    compute_fn: Callable[[], dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Emit paired headline comparison ONLY when both compared fits passed the convergence gate."""
+    if not (base_valid and cand_valid):
+        return None
+    return compute_fn()
+
+
+def build_u6_hybrid_fixed_mu_draws(
+    idata: az.InferenceData,
+    design_tr: Any,
+    te_agent_df: pd.DataFrame,
+    X_te: np.ndarray,
+    draw_idx: np.ndarray,
+    *,
+    seed: int = 20261207,
+) -> np.ndarray:
+    """Build non-task test mu draws using the exact explicit unseen-entity prior integration rule.
+
+    Delegates to ``predict_agent_duration_draws(..., include_task_effects=False)`` so any unseen
+    agency (``beta_tok_scaffold``) or borough (``psi``) draws from its hierarchical prior identically
+    to the explicit predictor rather than substituting zero.
+    """
+    mu_fixed_all, _sig_all = predict_agent_duration_draws(
+        idata,
+        design_tr,
+        te_agent_df,
+        X_dur_cov_test=X_te,
+        include_scaffold_effects=True,
+        include_task_effects=False,
+        seed=seed,
+    )
+    return np.asarray(mu_fixed_all[draw_idx], dtype=np.float64)
 
 
 def _check_strict_gate(idata: az.InferenceData, var_names: list[str]) -> dict[str, Any]:
@@ -236,49 +310,54 @@ def _paired_rel_ci(loss_base: np.ndarray, loss_cand: np.ndarray, cluster_ids: np
 # DEMO 1: Q8 Australian Rain — Dense Seen-Station Chronological Residual Stacking
 # =============================================================================
 def run_demo_q8_rain() -> dict[str, Any]:
-    print("\n=== [Stage 4 Demo 1] Q8 Australian Rain (Dense Chronological Residual Stacking) ===", flush=True)
+    print("\n=== [Stage 4 Demo 1] Q8 Australian Rain (Nested Date-Blocked Retrospective Residual Stacking) ===", flush=True)
     csv_path = RAW_ROOT / "Q8_rain" / "weatherAUS.csv"
-    sha = _sha256_file(csv_path)
+    sha = verify_pinned_sha256(csv_path, PINNED_RAW_SHA256["Q8"], label="Q8")
     raw = pd.read_csv(csv_path)
     clean_df, _clean_meta = clean_rain_df(raw)
     tr_df, te_df, split_meta = split_rain_chronological(clean_df)
 
     # Exact DAIRA-20 12-column weather covariates + quarter (X only) and + Location (station ID)
-    prep = fit_covariate_preprocessor(tr_df, Q8_FEATURE_SPECS)
-    X_tr_12 = transform_covariates(tr_df, prep)
-    X_te_12 = transform_covariates(te_df, prep)
     q_vocab = {q: i for i, q in enumerate(sorted(tr_df["quarter"].unique()))}
     s_vocab = {s: i for i, s in enumerate(sorted(tr_df["Location"].unique()))}
     q_tr = tr_df["quarter"].map(q_vocab).to_numpy(dtype=np.float64)
     q_te = te_df["quarter"].map(q_vocab).to_numpy(dtype=np.float64)
     s_tr = tr_df["Location"].map(s_vocab).to_numpy(dtype=np.int64)
     s_te = te_df["Location"].map(s_vocab).to_numpy(dtype=np.int64)
-
-    X_tr_x = np.column_stack([X_tr_12, q_tr])
-    X_te_x = np.column_stack([X_te_12, q_te])
-    X_tr_xs = np.column_stack([X_tr_12, q_tr, s_tr.astype(np.float64)])
-    X_te_xs = np.column_stack([X_te_12, q_te, s_te.astype(np.float64)])
     y_tr = tr_df["score_binarized"].to_numpy(dtype=np.int64)
     y_te = te_df["score_binarized"].to_numpy(dtype=np.int64)
     d_tr = tr_df["Date_dt"].to_numpy()
 
-    # Strictly nested 5-block chronological cross-fitting with 1-day buffer gap matching t*-1d
+    # Nested 5-block date-blocked cross-fitting inside pre-cutoff training window with:
+    # - 1-day observability buffer on both sides of each held-out block
+    # - strictly fold-local imputation/scaling (preprocessor fit ONLY on tr_m)
+    # - fold-internal hyperparameter selection
     u_dates = np.sort(np.unique(d_tr))
     blocks = np.array_split(u_dates, 5)
     oof_p_x = np.empty(len(y_tr), dtype=np.float64)
     for bi, blk_dates in enumerate(blocks):
         d_lo, d_hi = blk_dates[0], blk_dates[-1]
         va_m = (d_tr >= d_lo) & (d_tr <= d_hi)
-        # 1-day observability buffer on both sides of the held-out block
         tr_m = (d_tr <= (d_lo - np.timedelta64(1, "D"))) | (d_tr >= (d_hi + np.timedelta64(1, "D")))
+        prep_b = fit_covariate_preprocessor(tr_df.iloc[tr_m], Q8_FEATURE_SPECS)
+        X_b_tr = np.column_stack([transform_covariates(tr_df.iloc[tr_m], prep_b), q_tr[tr_m]])
+        X_b_va = np.column_stack([transform_covariates(tr_df.iloc[va_m], prep_b), q_tr[va_m]])
         cfg_b = _tune_hgbdt_chronological(
-            X_tr_x[tr_m], y_tr[tr_m], d_tr[tr_m], categorical_features=[12], buffer_days=1, seed=20261207 + bi
+            X_b_tr, y_tr[tr_m], d_tr[tr_m], categorical_features=[12], buffer_days=1, seed=20261207 + bi
         )
         clf_b = HistGradientBoostingClassifier(categorical_features=[12], random_state=20261207 + bi, **cfg_b)
-        clf_b.fit(X_tr_x[tr_m], y_tr[tr_m])
-        oof_p_x[va_m] = clf_b.predict_proba(X_tr_x[va_m])[:, 1]
+        clf_b.fit(X_b_tr, y_tr[tr_m])
+        oof_p_x[va_m] = clf_b.predict_proba(X_b_va)[:, 1]
 
-    # Full-train HGBDT(X only) and HGBDT(X + station) tuned chronologically inside training
+    # Full-train preprocessor + HGBDT(X only) and HGBDT(X + station) for strictly separate future outer test
+    prep = fit_covariate_preprocessor(tr_df, Q8_FEATURE_SPECS)
+    X_tr_12 = transform_covariates(tr_df, prep)
+    X_te_12 = transform_covariates(te_df, prep)
+    X_tr_x = np.column_stack([X_tr_12, q_tr])
+    X_te_x = np.column_stack([X_te_12, q_te])
+    X_tr_xs = np.column_stack([X_tr_12, q_tr, s_tr.astype(np.float64)])
+    X_te_xs = np.column_stack([X_te_12, q_te, s_te.astype(np.float64)])
+
     cfg_x = _tune_hgbdt_chronological(X_tr_x, y_tr, d_tr, categorical_features=[12], buffer_days=1, seed=20261207)
     clf_x = HistGradientBoostingClassifier(categorical_features=[12], random_state=20261207, **cfg_x)
     clf_x.fit(X_tr_x, y_tr)
@@ -326,29 +405,46 @@ def run_demo_q8_rain() -> dict[str, Any]:
             seed=20261208,
         )
 
-    # Exact DAIRA-20 7-day all-station calendar block bootstrap
+    # Exact DAIRA-20 7-day all-station calendar block bootstrap (strictly gated on validity_pass)
     t_min = te_df["Date_dt"].min()
     block_ids = ((te_df["Date_dt"] - t_min).dt.days // 7).to_numpy(dtype=np.int64)
     loss_gx = binary_nll_per_obs(y_te, p_te_gbdt_x)
     loss_gxs = binary_nll_per_obs(y_te, p_te_gbdt_xs)
-    loss_st = binary_nll_per_obs(y_te, fit_st.test_probs)
-
     nll_gx = binary_nll(y_te, p_te_gbdt_x)
     nll_gxs = binary_nll(y_te, p_te_gbdt_xs)
-    nll_st = binary_nll(y_te, fit_st.test_probs)
-    ci_vs_gx = _paired_rel_ci(loss_gx, loss_st, block_ids)
-    ci_vs_gxs = _paired_rel_ci(loss_gxs, loss_st, block_ids)
 
-    print(
-        f"  [Q8] GBDT(X)={nll_gx:.4f} | GBDT(X+Stn)={nll_gxs:.4f} | STACK={nll_st:.4f} "
-        f"| vs GBDT(X): {ci_vs_gx['rel_gain_pct']:+.2f}% [{ci_vs_gx['rel_gain_ci95_lo_pct']:+.2f}%, {ci_vs_gx['rel_gain_ci95_hi_pct']:+.2f}%] "
-        f"| vs GBDT(X+Stn): {ci_vs_gxs['rel_gain_pct']:+.2f}% [{ci_vs_gxs['rel_gain_ci95_lo_pct']:+.2f}%, {ci_vs_gxs['rel_gain_ci95_hi_pct']:+.2f}%] "
-        f"| sigma_alpha={fit_st.sigma_alpha_mean:.3f} Rhat={fit_st.max_rhat:.4f} ESS={fit_st.min_ess_bulk:.0f}/{fit_st.min_ess_tail:.0f} div={fit_st.divergences} pass={fit_st.validity_pass}",
-        flush=True,
+    st_status, gated_nll_st = gate_headline_score(
+        fit_st.validity_pass, binary_nll(y_te, fit_st.test_probs) if fit_st.validity_pass else None
     )
+    _, gated_brier_st = gate_headline_score(
+        fit_st.validity_pass, binary_brier(y_te, fit_st.test_probs) if fit_st.validity_pass else None
+    )
+    loss_st = binary_nll_per_obs(y_te, fit_st.test_probs) if fit_st.validity_pass else None
+    ci_vs_gx = gate_headline_comparison(
+        True, fit_st.validity_pass, lambda: _paired_rel_ci(loss_gx, loss_st, block_ids)  # type: ignore[arg-type]
+    )
+    ci_vs_gxs = gate_headline_comparison(
+        True, fit_st.validity_pass, lambda: _paired_rel_ci(loss_gxs, loss_st, block_ids)  # type: ignore[arg-type]
+    )
+
+    if fit_st.validity_pass and gated_nll_st is not None and ci_vs_gx is not None and ci_vs_gxs is not None:
+        print(
+            f"  [Q8] GBDT(X)={nll_gx:.4f} | GBDT(X+Stn)={nll_gxs:.4f} | STACK={gated_nll_st:.4f} "
+            f"| vs GBDT(X): {ci_vs_gx['rel_gain_pct']:+.2f}% [{ci_vs_gx['rel_gain_ci95_lo_pct']:+.2f}%, {ci_vs_gx['rel_gain_ci95_hi_pct']:+.2f}%] "
+            f"| vs GBDT(X+Stn): {ci_vs_gxs['rel_gain_pct']:+.2f}% [{ci_vs_gxs['rel_gain_ci95_lo_pct']:+.2f}%, {ci_vs_gxs['rel_gain_ci95_hi_pct']:+.2f}%] "
+            f"| sigma_alpha={fit_st.sigma_alpha_mean:.3f} Rhat={fit_st.max_rhat:.4f} ESS={fit_st.min_ess_bulk:.0f}/{fit_st.min_ess_tail:.0f} div={fit_st.divergences} pass={fit_st.validity_pass}",
+            flush=True,
+        )
+    else:
+        print(
+            f"  [Q8] STACK EXCLUDED FROM HEADLINE ({st_status}): "
+            f"Rhat={fit_st.max_rhat:.4f} ESS={fit_st.min_ess_bulk:.0f}/{fit_st.min_ess_tail:.0f} div={fit_st.divergences}",
+            flush=True,
+        )
     return {
         "domain": "Q8_australian_rain",
         "regime": "dense_seen_stations",
+        "cross_fitting_design": "nested_date_blocked_in_train_fold_local_preprocessing_future_outer_test",
         "source_sha256_verified_at_consumption": sha,
         "n_train": len(tr_df),
         "n_test": len(te_df),
@@ -359,8 +455,9 @@ def run_demo_q8_rain() -> dict[str, Any]:
             "gbdt_x_only": {"nll": round(nll_gx, 5), "brier": round(binary_brier(y_te, p_te_gbdt_x), 5)},
             "gbdt_x_station": {"nll": round(nll_gxs, 5), "brier": round(binary_brier(y_te, p_te_gbdt_xs), 5)},
             "stacked_v03": {
-                "nll": round(nll_st, 5),
-                "brier": round(binary_brier(y_te, fit_st.test_probs), 5),
+                "headline_status": st_status,
+                "nll": None if gated_nll_st is None else round(gated_nll_st, 5),
+                "brier": None if gated_brier_st is None else round(gated_brier_st, 5),
                 "sigma_alpha_mean": round(fit_st.sigma_alpha_mean, 4),
                 "sigma_alpha_sd": round(fit_st.sigma_alpha_sd, 4),
                 "mu_res_mean": round(fit_st.mu_res_mean, 4),
@@ -382,9 +479,9 @@ def run_demo_q8_rain() -> dict[str, Any]:
 # DEMO 2: U8 NYC DOHMH Restaurant Grading — Sparse 18k-CAMIS Unseen vs Known
 # =============================================================================
 def run_demo_u8_restaurants() -> dict[str, Any]:
-    print("\n=== [Stage 4 Demo 2] U8 NYC DOHMH Restaurants (18k CAMIS Sparse/Unseen Residual Stacking) ===", flush=True)
+    print("\n=== [Stage 4 Demo 2] U8 NYC DOHMH Restaurants (Nested Date-Blocked Sparse/Unseen Residual Stacking) ===", flush=True)
     snap_path = RAW_ROOT / "U8_restaurants" / "dohmh_43nn_pn8j_2024_2025.csv"
-    sha = _sha256_file(snap_path)
+    sha = verify_pinned_sha256(snap_path, PINNED_RAW_SHA256["U8"], label="U8")
     raw = pd.read_csv(snap_path, low_memory=False)
     graded_df, all_dedup_df, _clean_meta = clean_u8_restaurants_df(raw)
     tr_df, te_df, split_meta = make_u8_chronological_split(graded_df, all_dedup_df)
@@ -507,15 +604,16 @@ def run_demo_u8_restaurants() -> dict[str, Any]:
         "min_gh_ess_k31": round(float(np.min(ess31)), 2),
     }
 
-    # Evaluate overall AND by training-only CAMIS support buckets with CAMIS-clustered bootstrap CIs
+    # Evaluate overall AND by training-only CAMIS support buckets (strictly gated on validity_pass)
+    st_valid = bool(diag_st["validity_pass"])
+    st_status = HEADLINE_VALID if st_valid else HEADLINE_EXCLUDED_FAILED
     tr_cnt_te = np.where(c_te >= 0, tr_counts[np.maximum(c_te, 0)], 0)
     camis_clusters = te_df["camis"].astype(str).to_numpy()
-    models_p = {
+    base_models_p = {
         "summary": p_te_sum,
         "sparse_l2": p_te_l2,
         "gbdt_x_only": p_te_gbdt_x,
         "gbdt_x_te": p_te_gbdt_te,
-        "stacked_v03": p_te_st,
     }
     bucket_defs = [("unseen (0)", 0, 0), ("sparse (1)", 1, 1), ("sparse (2+)", 2, None), ("overall", 0, None)]
     buckets_out: dict[str, Any] = {}
@@ -524,42 +622,57 @@ def run_demo_u8_restaurants() -> dict[str, Any]:
         if int(m.sum()) == 0:
             continue
         b_entry: dict[str, Any] = {"n_test": int(m.sum())}
-        for mname, probs in models_p.items():
+        for mname, probs in base_models_p.items():
             b_entry[f"{mname}_nll"] = round(binary_nll(y_te[m], probs[m]), 5)
-        l_st = binary_nll_per_obs(y_te[m], p_te_st[m])
-        b_entry["ci_stacked_vs_gbdt_x"] = _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_gbdt_x[m]), l_st, camis_clusters[m])
-        b_entry["ci_stacked_vs_gbdt_te"] = _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_gbdt_te[m]), l_st, camis_clusters[m])
-        b_entry["ci_stacked_vs_sparse_l2"] = _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_l2[m]), l_st, camis_clusters[m])
-        b_entry["ci_stacked_vs_summary"] = _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_sum[m]), l_st, camis_clusters[m])
+        _, gated_st_nll = gate_headline_score(st_valid, binary_nll(y_te[m], p_te_st[m]) if st_valid else None)
+        b_entry["stacked_v03_nll"] = None if gated_st_nll is None else round(gated_st_nll, 5)
+        l_st = binary_nll_per_obs(y_te[m], p_te_st[m]) if st_valid else None
+        b_entry["ci_stacked_vs_gbdt_x"] = gate_headline_comparison(
+            True, st_valid, lambda m=m, l_st=l_st: _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_gbdt_x[m]), l_st, camis_clusters[m])  # type: ignore[arg-type]
+        )
+        b_entry["ci_stacked_vs_gbdt_te"] = gate_headline_comparison(
+            True, st_valid, lambda m=m, l_st=l_st: _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_gbdt_te[m]), l_st, camis_clusters[m])  # type: ignore[arg-type]
+        )
+        b_entry["ci_stacked_vs_sparse_l2"] = gate_headline_comparison(
+            True, st_valid, lambda m=m, l_st=l_st: _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_l2[m]), l_st, camis_clusters[m])  # type: ignore[arg-type]
+        )
+        b_entry["ci_stacked_vs_summary"] = gate_headline_comparison(
+            True, st_valid, lambda m=m, l_st=l_st: _paired_rel_ci(binary_nll_per_obs(y_te[m], p_te_sum[m]), l_st, camis_clusters[m])  # type: ignore[arg-type]
+        )
         buckets_out[blbl] = b_entry
 
     ov = buckets_out["overall"]
-    print(
-        f"  [U8] Sum={ov['summary_nll']:.4f} | SparseL2={ov['sparse_l2_nll']:.4f} | "
-        f"GBDT(X)={ov['gbdt_x_only_nll']:.4f} | GBDT(X+TE)={ov['gbdt_x_te_nll']:.4f} | STACK={ov['stacked_v03_nll']:.4f} "
-        f"| sigma={sig_hat:.3f} Rhat={diag_st['max_rhat']:.4f} ESS={diag_st['min_ess_bulk']:.0f}/{diag_st['min_ess_tail']:.0f} "
-        f"div={diag_st['divergences']} pass={diag_st['validity_pass']} | Δlogp(K31 vs K63)={node_refinement['abs_diff_k31_vs_k63_total_logp']:.2e}",
-        flush=True,
-    )
-    for blbl in ("unseen (0)", "sparse (1)", "sparse (2+)"):
-        if blbl in buckets_out:
-            b = buckets_out[blbl]
-            print(
-                f"    Bucket {blbl:11s} (n={b['n_test']:4d}): GBDT(X)={b['gbdt_x_only_nll']:.4f} "
-                f"GBDT(TE)={b['gbdt_x_te_nll']:.4f} L2={b['sparse_l2_nll']:.4f} STACK={b['stacked_v03_nll']:.4f} "
-                f"(vs TE: {b['ci_stacked_vs_gbdt_te']['rel_gain_pct']:+.2f}% [{b['ci_stacked_vs_gbdt_te']['rel_gain_ci95_lo_pct']:+.2f}%, {b['ci_stacked_vs_gbdt_te']['rel_gain_ci95_hi_pct']:+.2f}%])",
-                flush=True,
-            )
+    if st_valid and ov["stacked_v03_nll"] is not None:
+        print(
+            f"  [U8] Sum={ov['summary_nll']:.4f} | SparseL2={ov['sparse_l2_nll']:.4f} | "
+            f"GBDT(X)={ov['gbdt_x_only_nll']:.4f} | GBDT(X+TE)={ov['gbdt_x_te_nll']:.4f} | STACK={ov['stacked_v03_nll']:.4f} "
+            f"| sigma={sig_hat:.3f} Rhat={diag_st['max_rhat']:.4f} ESS={diag_st['min_ess_bulk']:.0f}/{diag_st['min_ess_tail']:.0f} "
+            f"div={diag_st['divergences']} pass={diag_st['validity_pass']} | Δlogp(K31 vs K63)={node_refinement['abs_diff_k31_vs_k63_total_logp']:.2e}",
+            flush=True,
+        )
+        for blbl in ("unseen (0)", "sparse (1)", "sparse (2+)"):
+            if blbl in buckets_out:
+                b = buckets_out[blbl]
+                print(
+                    f"    Bucket {blbl:11s} (n={b['n_test']:4d}): GBDT(X)={b['gbdt_x_only_nll']:.4f} "
+                    f"GBDT(TE)={b['gbdt_x_te_nll']:.4f} L2={b['sparse_l2_nll']:.4f} STACK={b['stacked_v03_nll']:.4f} "
+                    f"(vs TE: {b['ci_stacked_vs_gbdt_te']['rel_gain_pct']:+.2f}% [{b['ci_stacked_vs_gbdt_te']['rel_gain_ci95_lo_pct']:+.2f}%, {b['ci_stacked_vs_gbdt_te']['rel_gain_ci95_hi_pct']:+.2f}%])",
+                    flush=True,
+                )
+    else:
+        print(f"  [U8] STACK EXCLUDED FROM HEADLINE ({st_status})", flush=True)
 
     return {
         "domain": "U8_nyc_restaurants",
         "regime": "sparse_high_cardinality_unseen_plus_known",
+        "cross_fitting_design": "nested_date_blocked_in_train_future_outer_test",
         "source_sha256_verified_at_consumption": sha,
         "n_train": len(tr_df),
         "n_test": len(te_df),
         "n_train_camis": n_camis_tr,
         "daira20_midas_v02_reference_nll": 0.2487,
         "stacked_v03_fit": {
+            "headline_status": st_status,
             "sigma_alpha_mean": round(sig_hat, 4),
             "sigma_alpha_sd": round(float(np.std(sig_s)), 4),
             "mu_res_mean": round(mu_hat, 4),
@@ -577,7 +690,7 @@ def run_demo_u8_restaurants() -> dict[str, Any]:
 def run_demo_u6_311() -> dict[str, Any]:
     print("\n=== [Stage 4 Demo 3] U6 NYC 311 (Exact Compression + Hybrid Marginal + Separate Prior Ablation) ===", flush=True)
     snap_path = RAW_ROOT / "U6_311" / "nyc311_erm2_nwe9_2025_1pct.csv"
-    sha = _sha256_file(snap_path)
+    sha = verify_pinned_sha256(snap_path, PINNED_RAW_SHA256["U6"], label="U6")
     raw = pd.read_csv(snap_path, low_memory=False)
     tr_df, te_df, _clean_meta = clean_and_split_u6_df(raw)
 
@@ -640,8 +753,6 @@ def run_demo_u6_311() -> dict[str, Any]:
     te_hrs = te_df["observed_hours"].to_numpy(dtype=np.float64)
     te_log_y = np.log(te_hrs)
     te_agent_df = _to_agent_df(te_df)
-    te_models = te_df["borough"].astype(str).to_numpy()
-    te_scaffs = te_df["agency"].astype(str).to_numpy()
     te_tasks = te_df["complaint_type"].astype(str).to_numpy()
     te_days = te_df["created_local_date"].astype(str).to_numpy()
 
@@ -662,11 +773,13 @@ def run_demo_u6_311() -> dict[str, Any]:
         design_tr, AgentMidasConfig(compress_uncensored_compute=False, marginalize_task_effects=False, **base_u6_cfg)
     )
     id_row, diag_row = _sample_nutpie_with_retry(m_row, list(U6_HEADLINE_VARS))
-    lpd_row, per_row_lpd = _eval_explicit_idata(id_row)
+    row_ok = bool(diag_row["validity_pass"])
+    lpd_row_raw, per_row_lpd = _eval_explicit_idata(id_row) if row_ok else (None, None)
+    row_status, lpd_row = gate_headline_score(row_ok, lpd_row_raw)
     print(
         f"  [U6 3A explicit_row]    total={diag_row['total_sec']:6.2f}s (samp={diag_row['sample_sec']:6.2f}s) | "
         f"Rhat={diag_row['max_rhat']:.4f} ESS={diag_row['min_ess_bulk']:.0f}/{diag_row['min_ess_tail']:.0f} "
-        f"div={diag_row['divergences']} pass={diag_row['validity_pass']} | test_lpd={lpd_row:.4f}",
+        f"div={diag_row['divergences']} pass={row_ok} | status={row_status} test_lpd={lpd_row}",
         flush=True,
     )
 
@@ -675,15 +788,17 @@ def run_demo_u6_311() -> dict[str, Any]:
         design_tr, AgentMidasConfig(compress_uncensored_compute=True, marginalize_task_effects=False, **base_u6_cfg)
     )
     id_cmp, diag_cmp = _sample_nutpie_with_retry(m_cmp, list(U6_HEADLINE_VARS))
-    lpd_cmp, per_cmp_lpd = _eval_explicit_idata(id_cmp)
+    cmp_ok = bool(diag_cmp["validity_pass"])
+    lpd_cmp_raw, per_cmp_lpd = _eval_explicit_idata(id_cmp) if cmp_ok else (None, None)
+    cmp_status, lpd_cmp = gate_headline_score(cmp_ok, lpd_cmp_raw)
     print(
         f"  [U6 3A compressed_exact] total={diag_cmp['total_sec']:6.2f}s (samp={diag_cmp['sample_sec']:6.2f}s) | "
         f"Rhat={diag_cmp['max_rhat']:.4f} ESS={diag_cmp['min_ess_bulk']:.0f}/{diag_cmp['min_ess_tail']:.0f} "
-        f"div={diag_cmp['divergences']} pass={diag_cmp['validity_pass']} | test_lpd={lpd_cmp:.4f}",
+        f"div={diag_cmp['divergences']} pass={cmp_ok} | status={cmp_status} test_lpd={lpd_cmp}",
         flush=True,
     )
 
-    # 3A-3: Unchanged-prior Hybrid Marginalized (closed-form SM + conjugate-centered GH31 + survival-weighted test recovery!)
+    # 3A-3: Unchanged-prior Hybrid Marginalized (closed-form SM + conjugate-centered GH31 + matched unseen-entity prior draws)
     m_hyb = build_agent_midas_model(
         design_tr,
         AgentMidasConfig(
@@ -694,8 +809,8 @@ def run_demo_u6_311() -> dict[str, Any]:
         ),
     )
     id_hyb, diag_hyb = _sample_nutpie_with_retry(m_hyb, list(U6_HEADLINE_VARS))
+    hyb_ok = bool(diag_hyb["validity_pass"])
 
-    # Survival-weighted marginalized test prediction recovery (Catch #3!)
     mu_tok_s = np.asarray(id_hyb.posterior["mu_tok"].values, dtype=np.float64).reshape(-1)
     psi_s = np.asarray(id_hyb.posterior["psi"].values, dtype=np.float64).reshape(-1, len(design_tr.models))
     scaf_s = np.asarray(id_hyb.posterior["beta_tok_scaffold"].values, dtype=np.float64).reshape(-1, len(design_tr.scaffolds))
@@ -710,41 +825,35 @@ def run_demo_u6_311() -> dict[str, Any]:
         + scaf_s[sub][:, design_tr.scaffold_idx]
         + beta_s[sub] @ design_tr.X_dur_cov.T
     )
-    m_map = {k: i for i, k in enumerate(design_tr.models)}
-    s_map = {k: i for i, k in enumerate(design_tr.scaffolds)}
     t_map = {k: i for i, k in enumerate(design_tr.tasks)}
-    te_m_idx = np.array([m_map.get(k, -1) for k in te_models], dtype=np.int64)
-    te_s_idx = np.array([s_map.get(k, -1) for k in te_scaffs], dtype=np.int64)
     te_t_idx = np.array([t_map.get(k, -1) for k in te_tasks], dtype=np.int64)
 
-    mu_te_fixed = mu_tok_s[sub, None] + beta_s[sub] @ X_te.T
-    seen_m = te_m_idx >= 0
-    if np.any(seen_m):
-        mu_te_fixed[:, seen_m] += psi_s[sub][:, te_m_idx[seen_m]]
-    seen_s = te_s_idx >= 0
-    if np.any(seen_s):
-        mu_te_fixed[:, seen_s] += scaf_s[sub][:, te_s_idx[seen_s]]
+    # Only compute headline hybrid test lpd if convergence gate passed; uses exact matched unseen-agency prior draws
+    per_hyb_lpd: np.ndarray | None = None
+    lpd_hyb_raw: float | None = None
+    if hyb_ok:
+        mu_te_fixed = build_u6_hybrid_fixed_mu_draws(id_hyb, design_tr, te_agent_df, X_te, sub, seed=20261207)
+        per_hyb_lpd = predict_censored_normal_group_marginal_lpd(
+            z_train_uncens=design_tr.log_compute[uncens_idx],
+            mu_train_uncens_draws=mu_tr_all[:, uncens_idx],
+            g_train_uncens=design_tr.task_idx[uncens_idx],
+            c_train_cens=design_tr.log_compute_cap[cens_idx],
+            mu_train_cens_draws=mu_tr_all[:, cens_idx],
+            g_train_cens=design_tr.task_idx[cens_idx],
+            y_test_log=te_log_y,
+            is_cens_test=~te_ev,
+            mu_test_draws=mu_te_fixed,
+            g_test=te_t_idx,
+            n_groups=len(design_tr.tasks),
+            sigma_b_draws=sb_s[sub],
+            sigma_eps_draws=se_s[sub],
+            n_nodes=31,
+            include_log_jacobian=True,
+        )
+        lpd_hyb_raw = float(np.mean(per_hyb_lpd))
+    hyb_status, lpd_hyb = gate_headline_score(hyb_ok, lpd_hyb_raw)
 
-    per_hyb_lpd = predict_censored_normal_group_marginal_lpd(
-        z_train_uncens=design_tr.log_compute[uncens_idx],
-        mu_train_uncens_draws=mu_tr_all[:, uncens_idx],
-        g_train_uncens=design_tr.task_idx[uncens_idx],
-        c_train_cens=design_tr.log_compute_cap[cens_idx],
-        mu_train_cens_draws=mu_tr_all[:, cens_idx],
-        g_train_cens=design_tr.task_idx[cens_idx],
-        y_test_log=te_log_y,
-        is_cens_test=~te_ev,
-        mu_test_draws=mu_te_fixed,
-        g_test=te_t_idx,
-        n_groups=len(design_tr.tasks),
-        sigma_b_draws=sb_s[sub],
-        sigma_eps_draws=se_s[sub],
-        n_nodes=31,
-        include_log_jacobian=True,
-    )
-    lpd_hyb = float(np.mean(per_hyb_lpd))
-
-    # Node-refinement check K=15 vs K=31 vs K=63 on actual U6 at posterior mean
+    # Node-refinement diagnostic check K=15 vs K=31 vs K=63 on actual U6 at posterior mean
     mu_tr_mean = mu_tr_all.mean(axis=0)
     sb_hat = float(np.mean(sb_s))
     se_hat = float(np.mean(se_s))
@@ -774,7 +883,7 @@ def run_demo_u6_311() -> dict[str, Any]:
     print(
         f"  [U6 3A hybrid_marginal]  total={diag_hyb['total_sec']:6.2f}s (samp={diag_hyb['sample_sec']:6.2f}s) | "
         f"Rhat={diag_hyb['max_rhat']:.4f} ESS={diag_hyb['min_ess_bulk']:.0f}/{diag_hyb['min_ess_tail']:.0f} "
-        f"div={diag_hyb['divergences']} pass={diag_hyb['validity_pass']} | test_lpd={lpd_hyb:.4f} "
+        f"div={diag_hyb['divergences']} pass={hyb_ok} | status={hyb_status} test_lpd={lpd_hyb} "
         f"| Δlogp(K31 vs K63)={abs(u6_node_lps[31] - u6_node_lps[63]):.2e}",
         flush=True,
     )
@@ -817,19 +926,31 @@ def run_demo_u6_311() -> dict[str, Any]:
         )
 
     id_abl, diag_abl = _sample_nutpie_with_retry(m_ablation, list(U6_HEADLINE_VARS))
-    lpd_abl, _ = _eval_explicit_idata(id_abl)
+    abl_ok = bool(diag_abl["validity_pass"])
+    lpd_abl_raw, _ = _eval_explicit_idata(id_abl) if abl_ok else (None, None)
+    abl_status, lpd_abl = gate_headline_score(abl_ok, lpd_abl_raw)
     print(
         f"  [U6 3B prior_ablation]   sigma_psi~HN(0.5): total={diag_abl['total_sec']:6.2f}s | "
         f"Rhat={diag_abl['max_rhat']:.4f} ESS={diag_abl['min_ess_bulk']:.0f}/{diag_abl['min_ess_tail']:.0f} "
-        f"div={diag_abl['divergences']} pass={diag_abl['validity_pass']} | test_lpd={lpd_abl:.4f}",
+        f"div={diag_abl['divergences']} pass={abl_ok} | status={abl_status} test_lpd={lpd_abl}",
         flush=True,
     )
 
-    boot_cmp_vs_row = paired_cluster_bootstrap_diff(
-        te_days, per_row_lpd, per_cmp_lpd, higher_is_better=True, n_boot=FROZEN_BOOTSTRAP_REPS, seed=FROZEN_BOOTSTRAP_SEED
+    def _boot_diff(base_lpd: np.ndarray, cand_lpd: np.ndarray) -> dict[str, float]:
+        b = paired_cluster_bootstrap_diff(
+            te_days, base_lpd, cand_lpd, higher_is_better=True, n_boot=FROZEN_BOOTSTRAP_REPS, seed=FROZEN_BOOTSTRAP_SEED
+        )
+        return {
+            "point": round(float(b["diff_midas_minus_base"]), 6),
+            "lo": round(float(b["diff_ci95_lo"]), 6),
+            "hi": round(float(b["diff_ci95_hi"]), 6),
+        }
+
+    ci_cmp_vs_row = gate_headline_comparison(
+        row_ok, cmp_ok, lambda: _boot_diff(per_row_lpd, per_cmp_lpd)  # type: ignore[arg-type]
     )
-    boot_hyb_vs_row = paired_cluster_bootstrap_diff(
-        te_days, per_row_lpd, per_hyb_lpd, higher_is_better=True, n_boot=FROZEN_BOOTSTRAP_REPS, seed=FROZEN_BOOTSTRAP_SEED
+    ci_hyb_vs_row = gate_headline_comparison(
+        row_ok, hyb_ok, lambda: _boot_diff(per_row_lpd, per_hyb_lpd)  # type: ignore[arg-type]
     )
 
     return {
@@ -846,27 +967,33 @@ def run_demo_u6_311() -> dict[str, Any]:
             "compression_ratio": round(cells.compression_ratio, 3),
         },
         "unchanged_prior_methods": {
-            "explicit_row": {"test_lpd": round(lpd_row, 5), **diag_row},
+            "explicit_row": {
+                "headline_status": row_status,
+                "test_lpd": None if lpd_row is None else round(lpd_row, 5),
+                **diag_row,
+            },
             "compressed_exact": {
-                "test_lpd": round(lpd_cmp, 5),
-                "lpd_diff_vs_row": round(lpd_cmp - lpd_row, 6),
-                "paired_day_ci_diff_vs_row": {
-                    "point": round(float(boot_cmp_vs_row["diff_midas_minus_base"]), 6),
-                    "lo": round(float(boot_cmp_vs_row["diff_ci95_lo"]), 6),
-                    "hi": round(float(boot_cmp_vs_row["diff_ci95_hi"]), 6),
-                },
-                "sample_speedup_vs_row": round(float(diag_row["sample_sec"] / max(diag_cmp["sample_sec"], 1e-9)), 2),
-                "total_speedup_vs_row": round(float(diag_row["total_sec"] / max(diag_cmp["total_sec"], 1e-9)), 2),
+                "headline_status": cmp_status,
+                "test_lpd": None if lpd_cmp is None else round(lpd_cmp, 5),
+                "lpd_diff_vs_row": (
+                    None if (lpd_row is None or lpd_cmp is None) else round(lpd_cmp - lpd_row, 6)
+                ),
+                "paired_day_ci_diff_vs_row": ci_cmp_vs_row,
+                "final_attempt_sample_ratio_vs_explicit_row": round(
+                    float(diag_row["sample_sec"] / max(diag_cmp["sample_sec"], 1e-9)), 2
+                ),
+                "final_attempt_wall_clock_ratio_vs_explicit_row": round(
+                    float(diag_row["total_sec"] / max(diag_cmp["total_sec"], 1e-9)), 2
+                ),
                 **diag_cmp,
             },
             "hybrid_marginal_gh31": {
-                "test_lpd": round(lpd_hyb, 5),
-                "lpd_diff_vs_row": round(lpd_hyb - lpd_row, 6),
-                "paired_day_ci_diff_vs_row": {
-                    "point": round(float(boot_hyb_vs_row["diff_midas_minus_base"]), 6),
-                    "lo": round(float(boot_hyb_vs_row["diff_ci95_lo"]), 6),
-                    "hi": round(float(boot_hyb_vs_row["diff_ci95_hi"]), 6),
-                },
+                "headline_status": hyb_status,
+                "test_lpd": None if lpd_hyb is None else round(lpd_hyb, 5),
+                "lpd_diff_vs_row": (
+                    None if (lpd_row is None or lpd_hyb is None) else round(lpd_hyb - lpd_row, 6)
+                ),
+                "paired_day_ci_diff_vs_row": ci_hyb_vs_row,
                 "gh_node_refinement_check": {
                     "abs_diff_k15_vs_k63_total_logp": round(abs(u6_node_lps[15] - u6_node_lps[63]), 8),
                     "abs_diff_k31_vs_k63_total_logp": round(abs(u6_node_lps[31] - u6_node_lps[63]), 10),
@@ -876,8 +1003,9 @@ def run_demo_u6_311() -> dict[str, Any]:
         },
         "separate_small_m_prior_ablation": {
             "label": "SEPARATE_PRIOR_ABLATION_NOT_DAIRA20",
+            "headline_status": abl_status,
             "change": "sigma_psi ~ HalfNormal(0.5) instead of HalfNormal(1.5) for M=6 boroughs (compressed exact likelihood)",
-            "test_lpd": round(lpd_abl, 5),
+            "test_lpd": None if lpd_abl is None else round(lpd_abl, 5),
             **diag_abl,
         },
     }

@@ -555,3 +555,220 @@ def test_censored_normal_marginal_prediction_recovery_matches_explicit_nuts() ->
     assert float(np.max(np.abs(lpd_marg - lpd_expl))) < 0.08
     assert abs(float(np.mean(lpd_marg)) - float(np.mean(lpd_expl))) < 0.03
 
+
+def _import_stage4_runner():
+    import sys
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    from scripts.v03 import run_stage4_retrospective_demos as s4
+
+    return s4
+
+
+def test_stage4_changed_input_rejected_before_parsing(tmp_path, monkeypatch) -> None:
+    """Pinned SHA-256 verification must reject tampered raw inputs BEFORE pd.read_csv runs."""
+    import hashlib
+
+    s4 = _import_stage4_runner()
+
+    f_ok = tmp_path / "sample.csv"
+    f_ok.write_text("col1,col2\n1,2\n", encoding="utf-8")
+    good_sha = hashlib.sha256(f_ok.read_bytes()).hexdigest()
+    assert s4.verify_pinned_sha256(f_ok, good_sha, label="unit") == good_sha
+
+    # Mutate 1 byte -> must raise ValueError
+    f_ok.write_text("col1,col2\n1,3\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        s4.verify_pinned_sha256(f_ok, good_sha, label="unit")
+
+    # End-to-end check: tampered Q8 CSV under RAW_ROOT fails BEFORE pd.read_csv is invoked
+    q8_dir = tmp_path / "Q8_rain"
+    q8_dir.mkdir(parents=True)
+    (q8_dir / "weatherAUS.csv").write_text("Date,Location\n2020-01-01,Sydney\n", encoding="utf-8")
+    monkeypatch.setattr(s4, "RAW_ROOT", tmp_path)
+
+    read_csv_called = False
+
+    def _forbid_read_csv(*args, **kwargs):
+        nonlocal read_csv_called
+        read_csv_called = True
+        raise AssertionError("pd.read_csv must not be called on unverified input")
+
+    monkeypatch.setattr(s4.pd, "read_csv", _forbid_read_csv)
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        s4.run_demo_q8_rain()
+    assert not read_csv_called
+
+
+def test_stage4_forced_final_failure_excluded_from_headline_and_unseen_agency_prior(tmp_path, monkeypatch) -> None:
+    """Failed final MCMC fits are excluded from headline scores/CIs; hybrid unseen agency matches explicit prior."""
+    import hashlib
+
+    az = pytest.importorskip("arviz")
+    s4 = _import_stage4_runner()
+    from midas_eval.models.residual_stacking import ResidualStackingFit
+    from scripts.daira20.common import predict_agent_duration_draws
+
+    # 1. Direct gate check
+    status_fail, gated_score_fail = s4.gate_headline_score(False, -3.74421)
+    assert status_fail == s4.HEADLINE_EXCLUDED_FAILED
+    assert gated_score_fail is None
+
+    callback_called = False
+
+    def _should_not_run():
+        nonlocal callback_called
+        callback_called = True
+        return {"point": 0.0}
+
+    assert s4.gate_headline_comparison(False, True, _should_not_run) is None
+    assert s4.gate_headline_comparison(True, False, _should_not_run) is None
+    assert not callback_called
+
+    status_ok, gated_score_ok = s4.gate_headline_score(True, -3.74415)
+    assert status_ok == s4.HEADLINE_VALID
+    assert gated_score_ok == pytest.approx(-3.74415)
+    assert s4.gate_headline_comparison(True, True, lambda: {"point": 1.23}) == {"point": 1.23}
+
+    # 2. End-to-end forced-final-failure check through run_demo_q8_rain() retry + reporting path
+    rng = np.random.default_rng(2026)
+    dates = pd.date_range("2015-01-01", periods=100, freq="D")
+    rows = []
+    for d in dates:
+        for loc in ("Sydney", "Perth"):
+            rows.append(
+                {
+                    "Date": d.strftime("%Y-%m-%d"),
+                    "Location": loc,
+                    "MinTemp": float(rng.normal(15, 3)),
+                    "MaxTemp": float(rng.normal(25, 3)),
+                    "Rainfall": float(abs(rng.normal(1, 2))),
+                    "WindGustSpeed": float(abs(rng.normal(35, 8))),
+                    "WindSpeed9am": float(abs(rng.normal(15, 5))),
+                    "WindSpeed3pm": float(abs(rng.normal(18, 5))),
+                    "Humidity9am": float(np.clip(rng.normal(65, 15), 5, 100)),
+                    "Humidity3pm": float(np.clip(rng.normal(55, 15), 5, 100)),
+                    "Pressure9am": float(rng.normal(1015, 6)),
+                    "Pressure3pm": float(rng.normal(1013, 6)),
+                    "Sunshine": float(abs(rng.normal(7.5, 3.0))),
+                    "Temp9am": float(rng.normal(19, 3)),
+                    "Temp3pm": float(rng.normal(23, 3)),
+                    "RainToday": "Yes" if rng.random() < 0.25 else "No",
+                    "RainTomorrow": "Yes" if rng.random() < 0.25 else "No",
+                }
+            )
+    q8_dir = tmp_path / "Q8_rain"
+    q8_dir.mkdir(parents=True)
+    csv_path = q8_dir / "weatherAUS.csv"
+    pd.DataFrame(rows).to_csv(csv_path, index=False)
+    syn_sha = hashlib.sha256(csv_path.read_bytes()).hexdigest()
+
+    monkeypatch.setattr(s4, "RAW_ROOT", tmp_path)
+    monkeypatch.setitem(s4.PINNED_RAW_SHA256, "Q8", syn_sha)
+    monkeypatch.setattr(
+        s4,
+        "HGBDT_GRID",
+        ({"max_depth": 2, "learning_rate": 0.1, "max_iter": 10, "min_samples_leaf": 5, "l2_regularization": 1.0},),
+    )
+
+    attempt_calls = 0
+
+    def _forced_failed_stacking(y_tr, g_tr, n_g, oof_off, g_te, te_off, **kwargs):
+        nonlocal attempt_calls
+        attempt_calls += 1
+        return ResidualStackingFit(
+            mu_res_mean=0.0,
+            sigma_alpha_mean=0.5,
+            sigma_alpha_sd=0.1,
+            test_probs=np.full(len(g_te), 0.25, dtype=np.float64),
+            compile_and_sample_sec=0.1,
+            max_rhat=1.08,
+            min_ess_bulk=85.0,
+            min_ess_tail=90.0,
+            divergences=3,
+            validity_pass=False,
+            marginalize_groups=False,
+        )
+
+    monkeypatch.setattr(s4, "fit_and_predict_residual_stacking", _forced_failed_stacking)
+    res_q8 = s4.run_demo_q8_rain()
+    assert attempt_calls == 2  # Must attempt retry before recording final failure
+    st_block = res_q8["models"]["stacked_v03"]
+    assert st_block["validity_pass"] is False
+    assert st_block["divergences"] == 3
+    assert st_block["headline_status"] == s4.HEADLINE_EXCLUDED_FAILED
+    assert st_block["nll"] is None
+    assert st_block["brier"] is None
+    assert res_q8["paired_7day_block_ci_stacked_vs_gbdt_x"] is None
+    assert res_q8["paired_7day_block_ci_stacked_vs_gbdt_x_station"] is None
+
+    # 3. U6 hybrid fixed-mu unseen agency prior draw matches explicit predictor exactly (not zero!)
+    tr_df = pd.DataFrame(
+        {
+            "trial_id": ["0", "1", "2", "3"],
+            "model": ["MANHATTAN", "BROOKLYN", "MANHATTAN", "BROOKLYN"],
+            "scaffold": ["NYPD", "DOT", "NYPD", "DOT"],
+            "suite": ["nyc311"] * 4,
+            "task_family": ["admin_closure"] * 4,
+            "task_id": ["T0", "T1", "T0", "T1"],
+            "human_minutes": [60.0] * 4,
+            "compute_value": [10.0, 20.0, 15.0, 25.0],
+            "compute_cap": [np.nan] * 4,
+            "is_right_censored": [False] * 4,
+            "error_type": ["none"] * 4,
+        }
+    )
+    X_tr = np.array([[0.1, -0.2], [0.3, 0.4], [-0.1, 0.2], [0.0, -0.5]], dtype=np.float64)
+    design_tr = build_agent_design(tr_df, X_dur_cov=X_tr, dur_cov_names=("x0", "x1"), require_accuracy=False)
+
+    te_df = pd.DataFrame(
+        {
+            "trial_id": ["t0", "t1"],
+            "model": ["MANHATTAN", "MANHATTAN"],
+            "scaffold": ["NYPD", "BRAND_NEW_AGENCY"],  # Row 0 seen, Row 1 unseen agency!
+            "suite": ["nyc311", "nyc311"],
+            "task_family": ["admin_closure", "admin_closure"],
+            "task_id": ["T0", "T0"],
+            "human_minutes": [60.0, 60.0],
+            "compute_value": [12.0, 18.0],
+            "compute_cap": [np.nan, np.nan],
+            "is_right_censored": [False, False],
+            "error_type": ["none", "none"],
+        }
+    )
+    X_te = np.array([[0.2, 0.1], [0.2, 0.1]], dtype=np.float64)
+
+    n_draws = 300
+    rng_u6 = np.random.default_rng(42)
+    idata = az.from_dict(
+        {
+            "posterior": {
+                "mu_tok": rng_u6.normal(2.0, 0.05, size=(1, n_draws)),
+                "sigma_tok": np.full((1, n_draws), 0.5),
+                "psi": rng_u6.normal(0.0, 0.1, size=(1, n_draws, len(design_tr.models))),
+                "sigma_psi": np.full((1, n_draws), 0.4),
+                "beta_tok_scaffold": np.zeros((1, n_draws, len(design_tr.scaffolds))),
+                "beta_dur_cov": np.zeros((1, n_draws, 2)),
+            }
+        }
+    )
+    draw_idx = np.arange(n_draws)
+    mu_hyb = s4.build_u6_hybrid_fixed_mu_draws(idata, design_tr, te_df, X_te, draw_idx, seed=20261207)
+    mu_expl, _ = predict_agent_duration_draws(
+        idata,
+        design_tr,
+        te_df,
+        X_dur_cov_test=X_te,
+        include_scaffold_effects=True,
+        include_task_effects=False,
+        seed=20261207,
+    )
+    np.testing.assert_allclose(mu_hyb, mu_expl, atol=0.0, rtol=0.0)
+    # Unseen agency row must carry Normal(0, 1.0) prior variance, NOT zero!
+    diff_unseen_minus_seen = mu_hyb[:, 1] - mu_hyb[:, 0]
+    assert float(np.std(diff_unseen_minus_seen)) > 0.75
+
+
