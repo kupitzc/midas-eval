@@ -240,7 +240,7 @@ def plot_cannon2_figure(res: dict[str, Any], out_path: Path = FIG_OUT) -> None:
             0.025,
             0.96,
             f"5-fold × 3-seed whole-ballot holdout ({n_bal} ballots; NON-CONFIRMATORY — {u3['execution_status']}):\n"
-            f"  15/15 folds: 0 div, max R-hat 1.03–1.17 (centered ZeroSumNormal across 4 disconnected years)\n"
+            f"  15/15 folds: 0 div, max R-hat 1.03–1.17 (global non-centered ZeroSumNormal; 4 disconnected years)\n"
             f"  Descriptive (unconverged) vs Sum: {_fmt_rel(u3['bootstrap_vs_summary'])} | vs BT: {_fmt_rel(u3['bootstrap_vs_domain'])}\n"
             f"  v1.1.2 adds Binomial agg + R02-F04 quarantine (caught 2 Belarus 2019 dup ballots)",
             transform=ax.transAxes,
@@ -261,7 +261,7 @@ def plot_cannon2_figure(res: dict[str, Any], out_path: Path = FIG_OUT) -> None:
     fig.text(
         0.5,
         0.008,
-        f"Provenance: Run-1 executed at frozen checkpoint {contract_short} (2026-12-07 21:50 UTC) prior to R02 return. "
+        "Provenance: Run-1 based on c370ce1 + documented in-session executor/adapter changes (2026-12-07 21:50 UTC) prior to R02 return. "
         "All v1.1.2 finite repairs (R02-F01..F05) + Upgrade #4 verified on synthetic tests; Run-1 artifacts preserved verbatim.",
         ha="center",
         fontsize=8.6,

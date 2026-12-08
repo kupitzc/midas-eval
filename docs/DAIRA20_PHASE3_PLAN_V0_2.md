@@ -1,7 +1,7 @@
 # DAIRA-20 Phase 3 Pre-Data Specification (`midas-eval v0.2`)
 
 **Date:** December 7, 2026  
-**Status:** `PROPOSED_PRE_DATA_SPEC_FOR_MIRA_AUDIT` (zero Bucket A/B raw data downloaded, opened, or fitted)  
+**Status:** `FROZEN_PRE_DATA_SPEC_V0_2` (Mira R03 endorsed; local Mira-Bouncer `0.1.2` pre-audit passed; zero Bucket A/B raw data downloaded, opened, or fitted prior to freeze)  
 **Scope:** Remaining eligible DAIRA-20 domains — **Bucket A (`Q7, Q8, Q9, U9`)**, **Bucket B (`U8, U6`)**, and fixed **Bucket C (`Q4, Q5, Q10, U1, U5, U7`)** boundaries  
 **Parent Protocol:** [`PREREGISTRATION_DAIRA20.md`](PREREGISTRATION_DAIRA20.md) (`d3508d0`), [`DAIRA20_AMENDMENT_V1_1.md`](DAIRA20_AMENDMENT_V1_1.md), and [`DAIRA20_ACCESS_AND_DEVIATIONS.md`](DAIRA20_ACCESS_AND_DEVIATIONS.md)
 
@@ -34,10 +34,8 @@ $$\text{logit}(p_i) = \eta_i^{\text{existing}} + X_{\text{cov}, i} \cdot \beta_{
   - `IndexedAgentDesign`: add optional `X_cov: np.ndarray | None = None` (shape `(n_obs, n_cov)`, finite `float64`) and `cov_names: tuple[str, ...] = ()`.
   - `AgentMidasConfig`: add `include_covariates: bool = False` and `cov_prior_sd: float | tuple[float, ...] = 1.0` (scalar default `1.0`; optional per-column tuple of length `n_cov` so prespecified contrast terms such as `U9` subgroup-slope contrasts receive explicit shrinkage prior SD `0.5` without adding a new model family).
 - **Mandatory Engine Cleanups:**
-  - **Binomial-Compression Rail:** Whenever `include_covariates=True` (or `X_cov is not None` and `X_cov.shape[1] > 0`), `build_agent_midas_model` defaults to the **row-level `pm.Bernoulli`** likelihood and **MUST raise `ValueError`** loudly if `use_binomial_aggregation=True` is explicitly requested while covariates vary within any grouped cell.
-  - **Prior-Only Horizon-Slope Guard:** Gate `kappa_0`, `sigma_kappa`, `z_kappa`, and `kappa_model` in `agent_midas.py` strictly inside `if config.include_model_horizon_slopes:` so zero unidentified prior-only RVs are created when `include_model_horizon_slopes=False`.
-- **Strict Backwards Compatibility (`X_cov is None`):**
-  - When `include_covariates=False`, `include_accuracy_submodel=True`, and `X_cov is None`, variable names, priors, graph topology, initial point, and compiled `logp` remain **bit-for-bit identical** to `v0.1.1`.
+  - **Binomial-Compression Rail:** Whenever `include_covariates=True` (or `X_cov is not None` and `X_cov.shape[1] > 0`), `build_agent_midas_model` defaults to the **row-level `pm.Bernoulli`** likelihood (`use_binomial_aggregation=None` auto-selects `False` when covariates are active) and **MUST raise `ValueError`** loudly if `use_binomial_aggregation=True` is explicitly requested while covariates vary within any grouped cell.
+  - **Duration-Only Horizon-Slope Guard:** On the new duration-only path (`include_accuracy_submodel=False`), gate `kappa_0`, `sigma_kappa`, `z_kappa`, and `kappa_model` strictly inside `if config.include_model_horizon_slopes:` (and guard duration prediction against absent `kappa_model`). Legacy joint/accuracy paths (`include_accuracy_submodel=True`, `include_covariates=False`, `include_dur_covariates=False`) remain unchanged so their PyMC graph and compiled `logp` are **bit-for-bit identical** to `v0.1.1`.
 
 ### 1.2 Frozen Training-Only Preprocessing & Held-Out Transform Contract
 
@@ -92,7 +90,7 @@ Because Socrata Open Data tables (`43nn-pn8j`, `erm2-nwe9`) undergo in-place rec
 - **Explicit Population & Claim Boundary:** Labeled verbatim as a **"retrospective, active-at-snapshot, conditional A/B/C graded-inspection evaluation."** Because `43nn-pn8j` includes only establishments active at extraction (`RECORD DATE`) and reflects post-adjudication grades, results do NOT establish performance over historically closed establishments or pending/ungraded inspections.
 - **Snapshot Query & Inspection Identity:**
   - Dataset ID: `43nn-pn8j` (`https://data.cityofnewyork.us/resource/43nn-pn8j.csv`).
-  - **Frozen 24-Month Historical Window:** `inspection_date >= '2024-01-01T00:00:00'` and `inspection_date <= '2025-12-31T23:59:59'` (ending > 11 months before snapshot date $T_{\text{snap}}$), retrieved via deterministic Socrata pagination (`$limit=50000`, `$offset=...`, `$order=camis,inspection_date,inspection_type,violation_code`).
+  - **Frozen 24-Month Historical Window:** `inspection_date >= '2024-01-01T00:00:00'` and `inspection_date < '2026-01-01T00:00:00'` (ending > 11 months before snapshot date $T_{\text{snap}}$), retrieved via deterministic Socrata pagination (`$limit=50000`, `$offset=...`, `$order=camis,inspection_date,inspection_type,violation_code,:id`).
   - **Retrospective Post-Adjudication Grade Semantics:** Training inspections (`inspection_date <= t*`) use their final adjudicated grades recorded in the snapshot at $T_{\text{snap}}$ (not filtered on `grade_date <= t*`); this is explicitly why the entire evaluation is labeled **"retrospective, active-at-snapshot, conditional A/B/C graded-inspection evaluation"** rather than real-time prospective grading.
   - Exclude placeholder date `1900-01-01` and non-cycle administrative inspections; retain strictly Cycle Inspection Initial (`Cycle Inspection / Initial Inspection`) and Cycle Inspection Re-inspection (`Cycle Inspection / Re-inspection`), logging exact counts of every `inspection_type`.
   - **Violation-Row Deduplication & Consistency Audit:** Deduplicate raw violation rows to 1 inspection record per `(camis, inspection_date, inspection_type)`. Verify that `boro`, `cuisine_description`, and `grade` are unique across all violation rows sharing an inspection key; **quarantine and log any inspection with conflicting non-missing grades** (never take an arbitrary first row).
@@ -110,7 +108,7 @@ Because Socrata Open Data tables (`43nn-pn8j`, `erm2-nwe9`) undergo in-place rec
 
 - **Observable Terminology:** Explicitly named **"administrative closure duration"** (`closed_date - created_date`), never claiming physical/substantive issue resolution.
 - **Exact Dataset, Paginated Fetch & Deterministic 1% Subsample Pin:** NYC Open Data **`erm2-nwe9`** (2020–present 311 Service Requests table; backend API names `unique_key`, `created_date`, `closed_date`, `agency`, `complaint_type`, `borough`, `status`). Fixed 12-month calendar window (`2025-01-01T00:00:00` to `2025-12-31T23:59:59` `America/New_York`).
-  - **Frozen Paginated Streaming Filter:** Retrieve via paginated Socrata API (`$limit=50000`, `$offset=...`, `$order=unique_key`, `$where=created_date between '2025-01-01T00:00:00' and '2025-12-31T23:59:59'`) and apply the deterministic cryptographic 1% subsample `int(sha256(str(unique_key).encode()).hexdigest()[:8], 16) % 100 == 0` chunk-by-chunk while streaming to disk (~`30,000` requests across all agencies/boroughs/complaints, strictly independent of `closed_date` and sequential key ordering).
+  - **Frozen Paginated Streaming Filter:** Retrieve via paginated month-by-month Socrata API (`$limit=50000`, `$offset=...`, `$order=unique_key`, `$where=created_date >= '2025-01-01T00:00:00' AND created_date < '2026-01-01T00:00:00'`) and apply the deterministic cryptographic 1% subsample `int(sha256(str(unique_key).encode()).hexdigest()[:8], 16) % 100 == 0` chunk-by-chunk while streaming to disk (~`30,000` requests across all agencies/boroughs/complaints, strictly independent of `closed_date` and sequential key ordering).
 - **Separate Training Censoring & Test Follow-Up Endpoints:**
   - **Timezone & DST Rule:** Parse local `America/New_York` timestamps to UTC using `ambiguous="NaT", nonexistent="NaT"`; any rows falling in the 1-hour autumn DST fall-back overlap (`2025-11-02 01:00–02:00`, inside the test window) are excluded cleanly and logged verbatim (`n_dst_ambiguous_excluded`) rather than crashing or guessing offset.
   - Training creation window: months 1–10 (`created_date in [T_0, T_10)`, i.e., `2025-01-01` to `2025-10-31 23:59:59` `America/New_York`).

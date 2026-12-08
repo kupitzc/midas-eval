@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "midas-eval"
-version = "0.1.0"
+version = "0.2.0"
 description = "Model-based Integrative Data Analysis (MIDAS) for AI agent evaluations and human-AI decision-making."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -35,6 +35,10 @@ bayes = [
 dev = [
   "pytest>=8.0",
   "ruff>=0.6",
+]
+benchmarks = [
+  "scikit-learn>=1.5",
+  "xlrd>=2.0",
 ]
 
 [tool.hatch.build.targets.wheel]

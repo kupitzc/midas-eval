@@ -357,12 +357,14 @@ def load_cipriani_griselda_xlsx(xlsx_path: Path) -> tuple[pd.DataFrame, dict[str
     n_direct_responder_arms = 0
     n_imputed_responder_arms = 0
     fractional_examples: list[tuple[str, str, str]] = []
-    for rm in rows[3:]:
+    for row_idx_0, rm in enumerate(rows[3:], start=4):
         sid = rm.get(0)
         drug_raw = rm.get(2)
         n_raw = rm.get(3)
         r_raw = rm.get(4)
         imp_raw = rm.get(5)
+        def_raw = str(rm.get(9) or "").strip()
+        wks_raw = str(rm.get(15) or "").strip()
         if not sid or not drug_raw:
             continue
         if n_raw in (None, "", "*") or r_raw in (None, "", "*"):
@@ -385,14 +387,49 @@ def load_cipriani_griselda_xlsx(xlsx_path: Path) -> tuple[pd.DataFrame, dict[str
         ).strip()
         parsed.append(
             {
+                "source_row": row_idx_0,
                 "StudyID": str(sid).strip(),
+                "raw_drug": str(drug_raw).strip(),
                 "Drug": drug_canon,
                 "responders": round(r_val),
                 "randomized_n": round(n_val),
+                "weeks": wks_raw,
+                "response_def": def_raw,
             }
         )
 
     df_out = pd.DataFrame(parsed)
+
+    # R02-F05 arm-identity receipt: verify every repeated (StudyID, Drug) group consists of distinct
+    # raw dose/formulation arms under identical follow-up weeks and response definition; quarantine
+    # any unresolved identical-raw-drug or conflicting-endpoint collisions loudly.
+    quarantined_collision_groups: list[dict[str, Any]] = []
+    verified_multi_arm_groups = 0
+    verified_multi_arm_rows = 0
+    if len(df_out) > 0:
+        dup_mask = df_out.duplicated(subset=["StudyID", "Drug"], keep=False)
+        keep_mask = np.ones(len(df_out), dtype=bool)
+        for (sid_g, drug_g), grp in df_out.loc[dup_mask].groupby(["StudyID", "Drug"], sort=True):
+            distinct_raw = grp["raw_drug"].nunique() == len(grp)
+            same_endpoint = (grp["weeks"].nunique() <= 1) and (grp["response_def"].nunique() <= 1)
+            if distinct_raw and same_endpoint:
+                verified_multi_arm_groups += 1
+                verified_multi_arm_rows += len(grp)
+            else:
+                keep_mask[grp.index.to_numpy(dtype=int)] = False
+                quarantined_collision_groups.append(
+                    {
+                        "StudyID": str(sid_g),
+                        "Drug": str(drug_g),
+                        "source_rows": grp["source_row"].tolist(),
+                        "raw_drugs": grp["raw_drug"].tolist(),
+                        "weeks": grp["weeks"].tolist(),
+                        "response_defs": grp["response_def"].tolist(),
+                        "reason": "identical_raw_drug_collision" if not distinct_raw else "conflicting_endpoint_collision",
+                    }
+                )
+        df_out = df_out.loc[keep_mask].reset_index(drop=True)
+
     meta = {
         "xlsx_sheet": "DATA",
         "xlsx_sheet_path": data_sheet_path,
@@ -403,7 +440,12 @@ def load_cipriani_griselda_xlsx(xlsx_path: Path) -> tuple[pd.DataFrame, dict[str
         "n_direct_responder_arms_included": n_direct_responder_arms,
         "n_imputed_responder_arms_included": n_imputed_responder_arms,
         "fractional_examples": fractional_examples,
-        "n_canonical_drugs": int(df_out["Drug"].nunique()),
+        "arm_identity_receipt": {
+            "verified_distinct_dose_or_formulation_groups": verified_multi_arm_groups,
+            "verified_distinct_dose_or_formulation_rows": verified_multi_arm_rows,
+            "quarantined_collision_groups": quarantined_collision_groups,
+        },
+        "n_canonical_drugs": int(df_out["Drug"].nunique()) if len(df_out) else 0,
         "n_exact_integer_arms": len(df_out),
     }
     return df_out, meta

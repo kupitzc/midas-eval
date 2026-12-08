@@ -48,12 +48,14 @@ def test_d01_validator_rejects_mira_counterexamples() -> None:
 
     # 1. Flipping pending -> ready WITHOUT author_signoff MUST fail
     p_no_signoff = copy.deepcopy(r)
+    n_pending = 0
     for d in p_no_signoff["domains"]:
         if d["readiness_status"] == "contract_drafted_pending_signoff":
             d["readiness_status"] = "ready"
-    p_no_signoff["readiness_summary"].update(ready=4, contract_drafted_pending_signoff=0)
+            n_pending += 1
+    p_no_signoff["readiness_summary"].update(ready=n_pending, contract_drafted_pending_signoff=0)
     errs_signoff = val.validate_registry(p_no_signoff, repo_root=REPO_ROOT)
-    assert len(errs_signoff) >= 4
+    assert len(errs_signoff) >= n_pending
     assert all("author_signoff" in e for e in errs_signoff)
 
     # 2. Out-of-bounds fractions (1.2 / -0.2), empty strings, empty builder_config, mutable pin
@@ -897,7 +899,8 @@ def test_preaudit_upgrade4_gradients_self_pref_swap_and_guards() -> None:
             "fmt_b": [0, 0, 0, 0, 0, 0, 0, 0],
         }
     )
-    design = build_pairwise_design(pairs, judge_col="judge_group", self_pref_map={"A": "J", "B": "T"}, require_style_cols=True)
+    design = build_pairwise_design(pairs, judge_col="judge_group", self_pref_map={"J": {"A"}, "T": {"B"}}, require_style_cols=True)
+    assert np.any(design.self_pref_sign != 0.0)
     m_row = build_judge_bt_midas_model(
         design,
         include_style_covariates=False,
@@ -925,7 +928,7 @@ def test_preaudit_upgrade4_gradients_self_pref_swap_and_guards() -> None:
     swapped = pairs.copy()
     swapped["model_a"], swapped["model_b"] = pairs["model_b"], pairs["model_a"]
     swapped["y_a_wins"] = 1 - pairs["y_a_wins"]
-    d_sw = build_pairwise_design(swapped, judge_col="judge_group", self_pref_map={"A": "J", "B": "T"}, require_style_cols=True)
+    d_sw = build_pairwise_design(swapped, judge_col="judge_group", self_pref_map={"J": {"A"}, "T": {"B"}}, require_style_cols=True)
     m_sw = build_judge_bt_midas_model(
         d_sw,
         include_style_covariates=False,
@@ -1098,12 +1101,17 @@ def test_preaudit_r02_f05_xlsx_loader_and_e2e_invalid_baseline_all_runners(
             '<row r="6"><c r="A6" t="inlineStr"><is><t>S2</t></is></c><c r="C6" t="inlineStr"><is><t>paroxetine CR 25mg</t></is></c><c r="D6"><v>80</v></c><c r="E6"><v>40</v></c><c r="F6"><v>0</v></c></row>'
             '<row r="7"><c r="A7" t="inlineStr"><is><t>S2</t></is></c><c r="C7" t="inlineStr"><is><t>bupropion XL 300mg</t></is></c><c r="D7"><v>80</v></c><c r="E7"><v>33.12</v></c><c r="F7"><v>1</v></c></row>'
             '<row r="8"><c r="A8" t="inlineStr"><is><t>S2</t></is></c><c r="C8" t="inlineStr"><is><t>placebo</t></is></c><c r="D8" t="inlineStr"><is><t>*</t></is></c><c r="E8" t="inlineStr"><is><t>*</t></is></c><c r="F8"><v>0</v></c></row>'
+            '<row r="9"><c r="A9" t="inlineStr"><is><t>S3_COLLIDE</t></is></c><c r="C9" t="inlineStr"><is><t>fluoxetine 20mg</t></is></c><c r="D9"><v>50</v></c><c r="E9"><v>25</v></c><c r="F9"><v>0</v></c></row>'
+            '<row r="10"><c r="A10" t="inlineStr"><is><t>S3_COLLIDE</t></is></c><c r="C10" t="inlineStr"><is><t>fluoxetine 20mg</t></is></c><c r="D10"><v>50</v></c><c r="E10"><v>24</v></c><c r="F10"><v>0</v></c></row>'
             '</sheetData></worksheet>',
         )
     df_x, meta_x = q6.load_cipriani_griselda_xlsx(xlsx)
     assert meta_x["xlsx_sheet_path"] == "xl/worksheets/sheet2.xml"
     assert meta_x["n_exact_integer_arms"] == 3
-    assert meta_x["n_direct_responder_arms_included"] == 2
+    assert meta_x["arm_identity_receipt"]["verified_distinct_dose_or_formulation_groups"] == 1
+    assert len(meta_x["arm_identity_receipt"]["quarantined_collision_groups"]) == 1
+    assert meta_x["arm_identity_receipt"]["quarantined_collision_groups"][0]["StudyID"] == "S3_COLLIDE"
+    assert meta_x["n_direct_responder_arms_included"] == 4
     assert meta_x["n_imputed_responder_arms_included"] == 1
     assert meta_x["n_fractional_backcalc_arms_excluded"] == 1
     assert meta_x["n_missing_or_star_arms_excluded"] == 1

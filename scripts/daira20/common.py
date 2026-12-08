@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 from scipy.optimize import minimize
-from scipy.special import expit
+from scipy.special import expit, log_ndtr, logsumexp
 
 PROB_CLIP_EPS: float = 1e-6
 FROZEN_BOOTSTRAP_SEED: int = 20261207
@@ -104,12 +104,17 @@ def paired_cluster_bootstrap_diff(
     midas_losses: np.ndarray,
     *,
     weights: np.ndarray | None = None,
+    higher_is_better: bool = False,
     seed: int = FROZEN_BOOTSTRAP_SEED,
     n_boot: int = FROZEN_BOOTSTRAP_REPS,
 ) -> dict[str, float]:
-    """Paired cluster bootstrap on loss difference (midas - baseline; negative = MIDAS better).
+    """Paired cluster bootstrap on score difference (midas - baseline).
 
-    Aggregates weighted loss sums per unique observational cluster unit first so that
+    When `higher_is_better=False` (default, e.g. binary NLL), negative diff means MIDAS is better
+    and `rel_gain_*` reports `(baseline - midas) / baseline`. When `higher_is_better=True`
+    (e.g. continuous/censored lpd), positive diff means MIDAS is better and `rel_gain_*` is omitted.
+
+    Aggregates weighted score sums per unique observational cluster unit first so that
     repeated observations across folds/seeds of the same unit (person, trial, ballot, or
     time block) are resampled together rather than treated as independent.
     """
@@ -139,7 +144,6 @@ def paired_cluster_bootstrap_diff(
     point_base = float(wb.sum() / wg.sum())
     point_midas = float(wm.sum() / wg.sum())
     point_diff = point_midas - point_base
-    point_rel_gain = (point_base - point_midas) / point_base if point_base > 0.0 else math.nan
 
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, n_clusters, size=(n_boot, n_clusters))
@@ -147,9 +151,8 @@ def paired_cluster_bootstrap_diff(
     boot_base = wb[idx].sum(axis=1) / tot_w
     boot_midas = wm[idx].sum(axis=1) / tot_w
     boot_diff = boot_midas - boot_base
-    boot_rel = np.where(boot_base > 0.0, (boot_base - boot_midas) / boot_base, np.nan)
 
-    return {
+    out: dict[str, float] = {
         "n_clusters": int(n_clusters),
         "bootstrap_seed": int(seed),
         "bootstrap_reps": int(n_boot),
@@ -159,10 +162,14 @@ def paired_cluster_bootstrap_diff(
         "diff_se": float(np.std(boot_diff, ddof=1)) if n_boot > 1 else 0.0,
         "diff_ci95_lo": float(np.quantile(boot_diff, 0.025)),
         "diff_ci95_hi": float(np.quantile(boot_diff, 0.975)),
-        "rel_gain_point": point_rel_gain,
-        "rel_gain_ci95_lo": float(np.nanquantile(boot_rel, 0.025)),
-        "rel_gain_ci95_hi": float(np.nanquantile(boot_rel, 0.975)),
     }
+    if not higher_is_better:
+        point_rel_gain = (point_base - point_midas) / point_base if point_base > 0.0 else math.nan
+        boot_rel = np.where(boot_base > 0.0, (boot_base - boot_midas) / boot_base, np.nan)
+        out["rel_gain_point"] = point_rel_gain
+        out["rel_gain_ci95_lo"] = float(np.nanquantile(boot_rel, 0.025))
+        out["rel_gain_ci95_hi"] = float(np.nanquantile(boot_rel, 0.975))
+    return out
 
 
 @dataclass(frozen=True)
@@ -266,6 +273,7 @@ def predict_agent_midas_draws(
     train_design: Any,
     test_df: pd.DataFrame,
     *,
+    X_cov_test: np.ndarray | None = None,
     include_scaffold_effects: bool = True,
     include_suite_effects: bool = False,
     include_task_family_effects: bool = True,
@@ -330,7 +338,187 @@ def predict_agent_midas_draws(
             s_vec = slopes[:, m_map[lbl]] if lbl in m_map else mean_slope
             eta[:, j] -= s_vec * h[j]
 
+    if "beta_cov" in idata.posterior:
+        if X_cov_test is None:
+            raise ValueError("Posterior contains `beta_cov` but `X_cov_test` was not supplied.")
+        x_te = np.asarray(X_cov_test, dtype=np.float64)
+        b_cov = flatten_posterior_var(idata, "beta_cov")  # (S, P)
+        if x_te.ndim != 2 or x_te.shape != (n_test, b_cov.shape[1]):
+            raise ValueError(f"X_cov_test shape {x_te.shape} != expected ({n_test}, {b_cov.shape[1]}).")
+        if not np.all(np.isfinite(x_te)):
+            raise ValueError("X_cov_test contains non-finite values.")
+        eta += b_cov @ x_te.T
+
     return expit(eta)
+
+
+def predict_agent_duration_draws(
+    idata: Any,
+    train_design: Any,
+    test_df: pd.DataFrame,
+    *,
+    X_dur_cov_test: np.ndarray | None = None,
+    include_scaffold_effects: bool = True,
+    include_suite_effects: bool = False,
+    include_task_family_effects: bool = False,
+    include_task_effects: bool = True,
+    include_horizon_term: bool = False,
+    seed: int = FROZEN_BOOTSTRAP_SEED,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute held-out log-duration `(mu_draws, sigma_draws)` for duration-only/compute `agent_midas`.
+
+    Guards `kappa_model` safely (omitted on v0.2 duration-only path when `include_model_horizon_slopes=False`)
+    and marginalizes unseen entities per posterior draw from `Normal(0, sigma_s^2)`.
+    """
+    rng = np.random.default_rng(seed)
+    mu_tok = flatten_posterior_var(idata, "mu_tok")  # (S,)
+    sigma_tok = flatten_posterior_var(idata, "sigma_tok")  # (S,)
+    n_draws = len(mu_tok)
+    n_test = len(test_df)
+    mu = np.broadcast_to(mu_tok[:, None], (n_draws, n_test)).copy()
+
+    def _add_effect(
+        col: str,
+        train_labels: tuple[str, ...],
+        var_name: str,
+        sigma_name: str,
+        default_sigma: float = 0.75,
+    ) -> None:
+        if var_name not in idata.posterior:
+            return
+        draws = flatten_posterior_var(idata, var_name)
+        sigma_draws = (
+            flatten_posterior_var(idata, sigma_name)
+            if sigma_name in idata.posterior
+            else np.full(n_draws, default_sigma, dtype=np.float64)
+        )
+        label_map = {str(k): idx for idx, k in enumerate(train_labels)}
+        unseen_cache: dict[str, np.ndarray] = {}
+        for j, lbl in enumerate(test_df[col].astype(str).tolist()):
+            if lbl in label_map:
+                mu[:, j] += draws[:, label_map[lbl]]
+            else:
+                if lbl not in unseen_cache:
+                    unseen_cache[lbl] = rng.normal(0.0, np.maximum(sigma_draws, 1e-6))
+                mu[:, j] += unseen_cache[lbl]
+
+    _add_effect("model", train_design.models, "psi", "sigma_psi", default_sigma=1.5)
+    if include_suite_effects and "alpha_tok_suite" in idata.posterior:
+        _add_effect("suite", train_design.suites, "alpha_tok_suite", "sigma_suite_tok", default_sigma=1.0)
+    if include_scaffold_effects and "beta_tok_scaffold" in idata.posterior:
+        _add_effect("scaffold", train_design.scaffolds, "beta_tok_scaffold", "sigma_scaffold_tok", default_sigma=1.0)
+    if include_task_family_effects and "u_fam_tok" in idata.posterior:
+        _add_effect("task_family", train_design.task_families, "u_fam_tok", "sigma_fam_tok", default_sigma=0.75)
+    if include_task_effects and "v_task_tok" in idata.posterior:
+        _add_effect("task_id", train_design.tasks, "v_task_tok", "sigma_task_tok", default_sigma=0.75)
+
+    if include_horizon_term and "kappa_model" in idata.posterior:
+        h = np.log2(test_df["human_minutes"].to_numpy(dtype=np.float64)) - float(train_design.log2_human_minutes_mean)
+        kappas = flatten_posterior_var(idata, "kappa_model")
+        m_map = {str(k): idx for idx, k in enumerate(train_design.models)}
+        mean_k = kappas.mean(axis=1)
+        for j, lbl in enumerate(test_df["model"].astype(str).tolist()):
+            k_vec = kappas[:, m_map[lbl]] if lbl in m_map else mean_k
+            mu[:, j] += k_vec * h[j]
+
+    if "beta_dur_cov" in idata.posterior:
+        if X_dur_cov_test is None:
+            raise ValueError("Posterior contains `beta_dur_cov` but `X_dur_cov_test` was not supplied.")
+        x_te = np.asarray(X_dur_cov_test, dtype=np.float64)
+        b_dur = flatten_posterior_var(idata, "beta_dur_cov")
+        if x_te.ndim != 2 or x_te.shape != (n_test, b_dur.shape[1]):
+            raise ValueError(f"X_dur_cov_test shape {x_te.shape} != expected ({n_test}, {b_dur.shape[1]}).")
+        if not np.all(np.isfinite(x_te)):
+            raise ValueError("X_dur_cov_test contains non-finite values.")
+        mu += b_dur @ x_te.T
+
+    return mu, np.maximum(sigma_tok, 1e-6)
+
+
+def censored_lognormal_lpd_from_draws(
+    observed_duration: np.ndarray,
+    event_observed: np.ndarray,
+    mu_draws: np.ndarray,
+    sigma_draws: np.ndarray,
+) -> tuple[float, np.ndarray]:
+    """Exact posterior predictive censored LogNormal log density `log mean_s p(t_i, e_i | mu_i^(s), sigma^(s))`.
+
+    For uncensored (`event==1`): `log p_T(t) = -0.5*log(2*pi) - log(sigma) - 0.5*((log t - mu)/sigma)^2 - log(t)`.
+    For right-censored (`event==0`): `log S_T(t) = log Phi(-(log t - mu) / sigma) = log_ndtr(-z)`.
+    Units: exact nats per observation (LogNormal density on original positive duration scale).
+    """
+    t = np.asarray(observed_duration, dtype=np.float64)
+    ev = np.asarray(event_observed, dtype=bool)
+    mu = np.asarray(mu_draws, dtype=np.float64)
+    sig = np.asarray(sigma_draws, dtype=np.float64)
+    if np.any(~np.isfinite(t)) or np.any(t <= 0.0):
+        raise ValueError("observed_duration must be strictly positive and finite.")
+    if mu.ndim != 2 or mu.shape[1] != len(t):
+        raise ValueError(f"mu_draws shape {mu.shape} incompatible with n_obs={len(t)}.")
+    if sig.ndim != 1 or len(sig) != mu.shape[0] or np.any(sig <= 0.0):
+        raise ValueError("sigma_draws must be 1D strictly positive with length == n_draws.")
+
+    log_t = np.log(t)
+    z = (log_t[None, :] - mu) / sig[:, None]
+    log_pdf = -0.5 * math.log(2.0 * math.pi) - np.log(sig)[:, None] - 0.5 * (z**2) - log_t[None, :]
+    log_surv = log_ndtr(-z)
+    log_lik = np.where(ev[None, :], log_pdf, log_surv)
+    lpd_obs = logsumexp(log_lik, axis=0) - math.log(mu.shape[0])
+    return float(lpd_obs.mean()), lpd_obs
+
+
+def paired_original_unit_bootstrap_diff(
+    unit_ids: Sequence[Any],
+    baseline_scores: np.ndarray,
+    midas_scores: np.ndarray,
+    *,
+    higher_is_better: bool = False,
+    seed: int = FROZEN_BOOTSTRAP_SEED,
+    n_boot: int = FROZEN_BOOTSTRAP_REPS,
+) -> dict[str, Any]:
+    """Paired bootstrap over original units in repeated-CV (averages all seed copies per unit first).
+
+    Guarantees each original cycle/account/defendant has weight 1 regardless of split-seed count
+    (never treating S repeated CV appearances as S independent observations).
+    When `higher_is_better=True` (e.g. continuous/censored lpd), reports `delta_midas_minus_base`.
+    """
+    b_arr = np.asarray(baseline_scores, dtype=np.float64)
+    m_arr = np.asarray(midas_scores, dtype=np.float64)
+    df_u = pd.DataFrame({"uid": [str(u) for u in unit_ids], "b": b_arr, "m": m_arr})
+    per_unit = df_u.groupby("uid", sort=True, as_index=False).agg(b=("b", "mean"), m=("m", "mean"), n_copies=("b", "size"))
+    ub = per_unit["b"].to_numpy(dtype=np.float64)
+    um = per_unit["m"].to_numpy(dtype=np.float64)
+    n_u = len(per_unit)
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n_u, size=(n_boot, n_u))
+    b_boot = ub[idx].mean(axis=1)
+    m_boot = um[idx].mean(axis=1)
+    diff_boot = m_boot - b_boot
+
+    b_pt = float(ub.mean())
+    m_pt = float(um.mean())
+    diff_pt = m_pt - b_pt
+    out: dict[str, Any] = {
+        "n_original_units": n_u,
+        "copies_per_unit_min": int(per_unit["n_copies"].min()),
+        "copies_per_unit_max": int(per_unit["n_copies"].max()),
+        "bootstrap_seed": int(seed),
+        "bootstrap_reps": int(n_boot),
+        "baseline_mean": b_pt,
+        "midas_mean": m_pt,
+        "diff_midas_minus_base": diff_pt,
+        "diff_se": float(np.std(diff_boot, ddof=1)),
+        "diff_ci95_lo": float(np.quantile(diff_boot, 0.025)),
+        "diff_ci95_hi": float(np.quantile(diff_boot, 0.975)),
+    }
+    if not higher_is_better:
+        rel_pt = (b_pt - m_pt) / b_pt if b_pt > 0.0 else math.nan
+        rel_boot = np.where(b_boot > 0.0, (b_boot - m_boot) / b_boot, np.nan)
+        out["rel_gain_point"] = float(rel_pt)
+        out["rel_gain_ci95_lo"] = float(np.nanquantile(rel_boot, 0.025))
+        out["rel_gain_ci95_hi"] = float(np.nanquantile(rel_boot, 0.975))
+    return out
 
 
 def predict_judge_bt_draws(

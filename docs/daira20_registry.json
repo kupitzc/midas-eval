@@ -5,7 +5,7 @@
   "original_prereg_commit": "d3508d0914fbe0613fd0ea3a52f12b221dbf9d0f",
   "original_prereg_date": "2026-12-07",
   "amendment_version": "1.1",
-  "contract_revision": "1.1.2",
+  "contract_revision": "1.2.0",
   "amendment_date": "2026-12-07",
   "status": "PROPOSED_AMENDMENT_V1_1_PENDING_SIGNOFF",
   "split_seeds": [101, 202, 303],
@@ -67,9 +67,9 @@
   },
   "readiness_summary": {
     "ready": 0,
-    "contract_drafted_pending_signoff": 4,
+    "contract_drafted_pending_signoff": 10,
     "exploratory_pilot_accessed": 4,
-    "blocked": 12
+    "blocked": 6
   },
   "domains": [
     {
@@ -284,7 +284,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
+        "notes": "Cannon 2 Run-1 executed based on c370ce1 (with documented in-session executor/adapter changes) prior to R02 return (preserved verbatim in cannon2_summary.json; VALID_CONVERGED, kept per Mira R03)."
       },
       "survival": {
         "applicable": false,
@@ -405,7 +405,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
+        "notes": "Cannon 2 Run-1 executed based on c370ce1 (with documented in-session executor/adapter changes) prior to R02 return (preserved verbatim in cannon2_summary.json; deterministic diff confirmed 0 train/test game_id changes under v1.1.2; VALID_CONVERGED, kept per Mira R03)."
       },
       "survival": {
         "applicable": false,
@@ -726,7 +726,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
+        "notes": "Cannon 2 Run-1 executed based on c370ce1 (with documented in-session executor/adapter changes) prior to R02 return (preserved verbatim in cannon2_summary.json). One bounded post-audit Q6 rerun under v1.1.2 (22 canonical drugs, full theta gate, arm_identity_receipt verifying 0 collisions across 64 repeated dose/formulation groups) was executed and saved separately to docs/daira20_results/cannon2_v1_1_2_postaudit.json (VALID_CONVERGED, INTERMEDIATE vs summary / NEAR-TIE vs arm-based ridge NMA)."
       },
       "survival": {
         "applicable": false,
@@ -746,22 +746,20 @@
       "dataset": "UCI AI4I 2020 Synthetic Predictive Maintenance",
       "is_synthetic": true,
       "data_access_status": "unaccessed_this_session_prior_unknown",
-      "readiness_status": "blocked",
-      "blockers": [
-        "Dataset is explicitly synthetic (Matzka 2020 milling simulation), not real industrial telemetry.",
-        "Existing public agent_midas.py supports only 1 continuous covariate (cannot ingest air/process temp, rotational speed, torque, and tool wear jointly without a declared multivariable extension)."
-      ],
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
       "source": {
         "urls": [
           "https://archive.ics.uci.edu/ml/machine-learning-databases/00601/ai4i2020.csv"
         ],
         "objects": ["ai4i2020.csv"],
-        "version_or_pin": "UCI ML Repo 00601 (Matzka 2020 synthetic benchmark)",
+        "version_or_pin": "UCI ML Repo 00601 (Matzka 2020 synthetic benchmark; exact SHA-256 recorded at fetch)",
+        "immutable_pin": "uci:00601:ai4i2020.csv",
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["UDI"],
-        "observation_population": "10,000 synthetic milling cycles across quality tiers L/M/H.",
-        "filters": "Exclude failure-mode subtype columns (TWF/HDF/PWF/OSF/RNF) from features to prevent target leakage."
+        "observation_population": "10,000 synthetic milling cycles across quality tiers L/M/H (explicitly labeled synthetic benchmark; measures within-generator interpolation, NOT industrial deployment).",
+        "filters": "Strictly exclude UDI, Product ID, and all 5 failure-mode subtype columns (TWF/HDF/PWF/OSF/RNF) from model predictors to prevent target leakage."
       },
       "outcome": {
         "name": "machine_failure",
@@ -772,51 +770,62 @@
         "denominator_rule": "1 cycle per row."
       },
       "model": {
-        "engines": ["A_agent_midas"],
-        "builder_api": "UNIMPLEMENTED_MULTIVARIABLE_COVARIATE_AGENT_MIDAS",
-        "builder_supported_today": false,
-        "builder_config": null,
-        "required_extension": "Multivariable standardized sensor covariate linear predictor in agent_midas.",
+        "engines": ["A_agent_midas_v0_2"],
+        "builder_api": "midas_eval.design.build_agent_design(X_cov=...) + midas_eval.models.agent_midas.build_agent_midas_model(include_covariates=True)",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_compute_submodel": false,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": false,
+          "include_suite_effects": false,
+          "include_task_family_effects": false,
+          "include_task_effects": false,
+          "include_covariates": true,
+          "cov_prior_sd": 1.0,
+          "use_binomial_aggregation": null
+        },
+        "required_extension": "midas-eval v0.2 opt-in X_cov binary covariate linear predictor (implemented and synthetically verified).",
         "entities": "Type (L/M/H quality tier)",
         "contexts": "none",
         "items": "none",
         "prediction_time_covariates": ["Air temperature [K]", "Process temperature [K]", "Rotational speed [rpm]", "Torque [Nm]", "Tool wear [min]"],
-        "transforms": "Standardize numeric features inside training folds.",
-        "priors": "Weakly informative Normal/HalfNormal.",
-        "headline_diagnostics_vars": ["mu_acc", "beta_sensors"]
+        "transforms": "Training-only median imputation and z-scoring with zero-variance guard via scripts/daira20/covariates.py.",
+        "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal + beta_cov ~ Normal(0, 1.0).",
+        "headline_diagnostics_vars": ["mu_acc", "sigma_theta", "beta_cov"]
       },
       "estimand": {
-        "primary_estimand": "Out-of-sample failure probability P(failure=1 | Type, sensors) on synthetic benchmark.",
-        "reference_population": "UCI AI4I 2020 synthetic cycles.",
-        "ranking_semantics": "Not a ranking domain (probability calibration benchmark)."
+        "primary_estimand": "Out-of-sample failure probability P(failure=1 | Type, sensors) on explicitly synthetic Matzka 2020 benchmark.",
+        "reference_population": "UCI AI4I 2020 synthetic milling cycles.",
+        "ranking_semantics": "Not a ranking domain (probability calibration benchmark on synthetic generator; UDI 5-block sequence sensitivity reported)."
       },
       "split": {
         "split_unit": "cycle",
         "grouping_keys": ["Type", "Machine failure"],
-        "strategy": "stratified_5fold",
+        "strategy": "stratified_5fold_plus_udi_5block_sequence_sensitivity",
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
-        "cutoff_or_mask_rule": "Stratified 5-fold CV by (Type, Machine failure).",
+        "cutoff_or_mask_rule": "Primary: stratified 5-fold CV by (Type, Machine failure) across seeds [101, 202, 303]. Prespecified sensitivity: contiguous 5-block sequence split ordered by UDI.",
         "split_seeds": [101, 202, 303],
-        "unseen_entity_rule": "Not applicable.",
+        "unseen_entity_rule": "Unseen Type marginalized per posterior draw from Normal(0, sigma_theta_s^2).",
         "pair_derivation_rule": "Not applicable."
       },
       "baselines": {
-        "summary_baseline": "Raw failure rate by quality tier (L/M/H).",
-        "domain_baseline": "L2 logistic regression and calibrated HistGBDT on standardized sensors.",
-        "smoothing": "Training-only inner-CV tuning.",
+        "summary_baseline": "Laplace (+1, +2) unpooled Type failure rate.",
+        "domain_baseline": "HistGradientBoostingClassifier (loss='log_loss', max_iter=200, early_stopping=False, inner 3-fold CV over max_depth in {3,5}, lr in {0.05,0.1}, l2 in {0.0,1.0}; secondary linear diagnostic: L2 logistic).",
+        "smoothing": "Training-only inner 3-fold CV tuning.",
         "features": ["Type", "Air temperature [K]", "Process temperature [K]", "Rotational speed [rpm]", "Torque [Nm]", "Tool wear [min]"],
-        "training_only_tuning": "All scalers and hyperparameters tuned inside training folds.",
+        "training_only_tuning": "All scalers and hyperparameters tuned strictly inside training folds.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "heldout_failure_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "cycle",
-        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
-        "dependence_weighting": "Equal cycle weight.",
-        "uncertainty_method": "Paired bootstrap over test cycles (95% CI).",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds using p_bar = mean_s p_i^(s) before log-loss.",
+        "dependence_weighting": "Equal original cycle weight (averaging 3 seed copies per UDI before bootstrap).",
+        "uncertainty_method": "Frozen paired original-unit bootstrap over UDI (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -824,7 +833,21 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["brier_score", "ece_10bin"]
+        "secondary_metrics": ["udi_5block_sequence_nll", "secondary_l2_logistic_nll", "brier_score", "ece_10bin"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_q7_ai4i.py",
+        "synthetic_test": "tests/test_daira20_phase3_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false,
+        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero Q7 raw data accessed prior to v0.2 freeze commit)."
       },
       "survival": {
         "applicable": false,
@@ -844,11 +867,8 @@
       "dataset": "Australian Rain Verification (49 Weather Stations)",
       "is_synthetic": false,
       "data_access_status": "unaccessed_this_session_prior_unknown",
-      "readiness_status": "blocked",
-      "blockers": [
-        "Existing public agent_midas.py does not support multivariable meteorological covariates (humidity, pressure, sunshine, wind) or missing-covariate indicators.",
-        "Requires declared multivariable hierarchical logistic builder before confirmatory execution."
-      ],
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
       "source": {
         "urls": [
           "https://raw.githubusercontent.com/tjkyner/australian-rain-prediction/4da78b87fb67d441ecd6e847b68bc768e00c852c/weatherAUS.csv"
@@ -859,8 +879,8 @@
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["Date", "Location"],
-        "observation_population": "Daily station observations with non-missing RainTomorrow across 49 stations.",
-        "filters": "Drop rows missing RainTomorrow; impute meteorological covariates strictly from training statistics with explicit missingness indicators."
+        "observation_population": "Daily station observations with non-missing RainTomorrow across 49 BoM stations (seen-station chronological temporal verification, NOT unseen-station spatial extrapolation).",
+        "filters": "Drop rows missing RainTomorrow (logged); impute RainToday to 0.0 alongside explicit miss_RainToday; emit explicit miss_* flags for all 5 weather inputs before train-only median imputation."
       },
       "outcome": {
         "name": "rain_tomorrow",
@@ -871,51 +891,62 @@
         "denominator_rule": "1 station-day per row."
       },
       "model": {
-        "engines": ["A_agent_midas"],
-        "builder_api": "UNIMPLEMENTED_MULTIVARIABLE_STATION_LOGISTIC_MIDAS",
-        "builder_supported_today": false,
-        "builder_config": null,
-        "required_extension": "Multivariable covariate design matrix + station random effects inside public agent_midas.",
+        "engines": ["A_agent_midas_v0_2"],
+        "builder_api": "midas_eval.design.build_agent_design(X_cov=...) + midas_eval.models.agent_midas.build_agent_midas_model(include_covariates=True)",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_compute_submodel": false,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": true,
+          "include_suite_effects": false,
+          "include_task_family_effects": false,
+          "include_task_effects": false,
+          "include_covariates": true,
+          "cov_prior_sd": 1.0,
+          "use_binomial_aggregation": null
+        },
+        "required_extension": "midas-eval v0.2 opt-in X_cov binary covariate linear predictor (implemented and synthetically verified).",
         "entities": "Location (49 stations)",
-        "contexts": "season (4 calendar quarters)",
+        "contexts": "calendar quarter (Q1..Q4 mapped to scaffold)",
         "items": "none",
-        "prediction_time_covariates": ["Humidity3pm", "Pressure3pm", "Sunshine", "WindGustSpeed", "RainToday", "Month"],
-        "transforms": "Standardize continuous weather covariates using training window only.",
-        "priors": "Weakly informative Normal/HalfNormal.",
-        "headline_diagnostics_vars": ["mu_acc", "sigma_station", "beta_humidity"]
+        "prediction_time_covariates": ["Humidity3pm", "Pressure3pm", "Sunshine", "WindGustSpeed", "RainToday", "miss_* (5 flags)", "sin/cos(2pi*Month/12)"],
+        "transforms": "12-column deterministic training-only preprocessor (4 z-scored weather vars, binary RainToday, 5 miss_* flags, 2 cyclical month terms).",
+        "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal + beta_cov ~ Normal(0, 1.0).",
+        "headline_diagnostics_vars": ["mu_acc", "sigma_theta", "beta_acc_scaffold", "beta_cov"]
       },
       "estimand": {
-        "primary_estimand": "Chronological out-of-sample P(RainTomorrow=1 | station, same-day weather).",
-        "reference_population": "Final 20% of dates across all 49 stations.",
-        "ranking_semantics": "Not a ranking domain (probabilistic weather verification)."
+        "primary_estimand": "Seen-station chronological out-of-sample P(RainTomorrow=1 | station, quarter, same-day weather).",
+        "reference_population": "Final 20% of dates (>= t*) across 49 BoM stations.",
+        "ranking_semantics": "Not a ranking domain (probabilistic multi-station weather verification)."
       },
       "split": {
         "split_unit": "date_across_stations",
         "grouping_keys": ["Date"],
-        "strategy": "chronological_last_20pct_dates",
+        "strategy": "chronological_info_time_t_star_minus_1day",
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
-        "cutoff_or_mask_rule": "Single global calendar cutoff at the 80th percentile of unique dates; all earlier dates train, later dates test.",
+        "cutoff_or_mask_rule": "Single global calendar cutoff t* = 80th percentile of sorted unique dates. Because RainTomorrow on day t realizes on t+1, Train = Date <= t* - 1 day and Test = Date >= t* (all 49 stations per date stay together).",
         "split_seeds": [101],
-        "unseen_entity_rule": "All 49 stations present in training window.",
+        "unseen_entity_rule": "Any unseen station marginalized per posterior draw from Normal(0, sigma_theta_s^2).",
         "pair_derivation_rule": "Not applicable."
       },
       "baselines": {
-        "summary_baseline": "Station climatology base rate (training-window station rain proportion).",
-        "domain_baseline": "Pooled HistGBDT / spline-GAM meteorological verifier trained on earliest 80% dates.",
-        "smoothing": "Training-only chronological inner validation.",
-        "features": ["Location", "Humidity3pm", "Pressure3pm", "Sunshine", "WindGustSpeed", "RainToday", "Month"],
-        "training_only_tuning": "All imputers, scalers, and tree hyperparameters tuned strictly before the 80% date cutoff.",
+        "summary_baseline": "Laplace (+1, +2) training-window Location climatology rate.",
+        "domain_baseline": "HistGradientBoostingClassifier (loss='log_loss', max_iter=200, early_stopping=False, native categorical Location + quarter + identical 12 covariates, chronological inner 80/20 split over max_depth in {3,5}, lr in {0.05,0.1}, l2 in {0.0,1.0}; secondary linear diagnostic: L2 logistic).",
+        "smoothing": "Training-only chronological inner 80/20 validation.",
+        "features": ["Location", "quarter", "Humidity3pm", "Pressure3pm", "Sunshine", "WindGustSpeed", "RainToday", "miss_* (5)", "sin/cos_month"],
+        "training_only_tuning": "All imputers, scalers, and hyperparameters tuned strictly on Date <= t* - 1 day.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "chronological_rain_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "station_day",
-        "aggregation_rule": "Mean binary NLL across test station-days.",
-        "dependence_weighting": "Equal station-day weight; paired block bootstrap over dates (accounting for spatial correlation).",
-        "uncertainty_method": "Paired date-block bootstrap (95% CI).",
+        "aggregation_rule": "Mean binary NLL across test station-days using p_bar = mean_s p_i^(s) before log-loss.",
+        "dependence_weighting": "Equal station-day weight; paired all-station contiguous 7-calendar-day date-block bootstrap (L=7 days).",
+        "uncertainty_method": "Frozen paired all-station 7-day date-block bootstrap (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -923,7 +954,21 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["brier_score", "ece_10bin"]
+        "secondary_metrics": ["secondary_l2_logistic_nll", "brier_score", "ece_10bin"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_q8_rain.py",
+        "synthetic_test": "tests/test_daira20_phase3_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false,
+        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero Q8 raw data accessed prior to v0.2 freeze commit)."
       },
       "survival": {
         "applicable": false,
@@ -943,47 +988,56 @@
       "dataset": "UCI Default of Credit Card Clients (UCI 350)",
       "is_synthetic": false,
       "data_access_status": "unaccessed_this_session_prior_unknown",
-      "readiness_status": "blocked",
-      "blockers": [
-        "Existing public agent_midas.py cannot ingest multivariable credit history (PAY_0..PAY_6, utilization, payment ratios).",
-        "Direct machine-readable file URL inside UCI 350 archive (.xls) requires pinned reproducible parser declaration."
-      ],
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
       "source": {
-        "urls": ["https://archive.ics.uci.edu/dataset/350/default+of+credit+card+clients"],
+        "urls": ["https://archive.ics.uci.edu/static/public/350/default+of+credit+card+clients.zip"],
         "objects": ["default of credit card clients.xls"],
-        "version_or_pin": "UCI Dataset 350 (Yeh & Lien, 2009)",
+        "version_or_pin": "UCI Dataset 350 (Yeh & Lien, 2009; pinned xlrd parser, sheet 'Data', row-2 headers; exact SHA-256 recorded at fetch)",
+        "immutable_pin": "uci:350:default+of+credit+card+clients.zip::default of credit card clients.xls",
         "access_type": "public_archive_xls",
         "verified_accessible": true,
         "join_keys": ["ID"],
-        "observation_population": "30,000 Taiwanese credit card accounts.",
-        "filters": "Normalize undocumented EDUCATION/MARRIAGE codes into explicit 'other' category strictly by fixed mapping."
+        "observation_population": "30,000 Taiwanese credit card accounts (within-cohort held-out account prediction on 2005 cohort, NOT future macroeconomic period transport).",
+        "filters": "Map EDUCATION {1:grad,2:univ,3:hs,other->other} and MARRIAGE {1:married,2:single,other->other}; preserve PAY_0, PAY_2..PAY_6 integer codes (explicitly NO PAY_1); log out-of-range PAY codes."
       },
       "outcome": {
         "name": "default_payment_next_month",
         "units": "binary indicator (0/1)",
         "type": "binary",
         "likelihood": "bernoulli",
-        "threshold_or_tie_rule": "Exact binary default column.",
+        "threshold_or_tie_rule": "Exact binary default payment next month column.",
         "denominator_rule": "1 account per row."
       },
       "model": {
-        "engines": ["A_agent_midas"],
-        "builder_api": "UNIMPLEMENTED_MULTIVARIABLE_COHORT_PD_MIDAS",
-        "builder_supported_today": false,
-        "builder_config": null,
-        "required_extension": "Multivariable repayment/utilization predictor matrix inside agent_midas.",
-        "entities": "demographic_limit_cohort",
+        "engines": ["A_agent_midas_v0_2"],
+        "builder_api": "midas_eval.design.build_agent_design(X_cov=...) + midas_eval.models.agent_midas.build_agent_midas_model(include_covariates=True)",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_compute_submodel": false,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": false,
+          "include_suite_effects": false,
+          "include_task_family_effects": false,
+          "include_task_effects": false,
+          "include_covariates": true,
+          "cov_prior_sd": 1.0,
+          "use_binomial_aggregation": null
+        },
+        "required_extension": "midas-eval v0.2 opt-in X_cov binary covariate linear predictor + pinned xlrd parser (implemented and synthetically verified).",
+        "entities": "EDUCATION x MARRIAGE x train_limit_quartile (outer [-inf, +inf] edges)",
         "contexts": "none",
         "items": "none",
-        "prediction_time_covariates": ["LIMIT_BAL", "SEX", "EDUCATION", "MARRIAGE", "AGE", "PAY_0", "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
-        "transforms": "Standardize continuous predictors inside training folds.",
-        "priors": "Weakly informative Normal/HalfNormal.",
-        "headline_diagnostics_vars": ["mu_acc", "sigma_cohort", "beta_pay0"]
+        "prediction_time_covariates": ["log1p(LIMIT_BAL)", "AGE", "PAY_0", "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6", "BILL_AMT1..6", "log1p(max(PAY_AMT1..6,0))", "SEX==2"],
+        "transforms": "21-column training-only preprocessor (20 standardized numeric + binary SEX==2) and training-only LIMIT_BAL quartile cutpoints with [-inf, +inf] outer edges.",
+        "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal + beta_cov ~ Normal(0, 1.0).",
+        "headline_diagnostics_vars": ["mu_acc", "sigma_theta", "beta_cov"]
       },
       "estimand": {
-        "primary_estimand": "Out-of-sample next-month default probability P(default=1 | account history).",
-        "reference_population": "30,000 credit card accounts.",
-        "ranking_semantics": "Not a ranking domain (PD calibration benchmark)."
+        "primary_estimand": "Within-cohort out-of-sample next-month default probability P(default=1 | cohort, account history).",
+        "reference_population": "30,000 Taiwanese credit card accounts (2005 cohort).",
+        "ranking_semantics": "Not a ranking domain (within-cohort PD calibration benchmark)."
       },
       "split": {
         "split_unit": "account",
@@ -991,27 +1045,27 @@
         "strategy": "stratified_5fold",
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
-        "cutoff_or_mask_rule": "Stratified 5-fold CV on default indicator.",
+        "cutoff_or_mask_rule": "Stratified 5-fold account CV on default indicator across seeds [101, 202, 303].",
         "split_seeds": [101, 202, 303],
-        "unseen_entity_rule": "Not applicable.",
+        "unseen_entity_rule": "Any unseen cohort marginalized per posterior draw from Normal(0, sigma_theta_s^2).",
         "pair_derivation_rule": "Not applicable."
       },
       "baselines": {
-        "summary_baseline": "Unpooled demographic/credit-limit cohort default rate.",
-        "domain_baseline": "L2 logistic regression and HistGBDT on full credit features.",
-        "smoothing": "Training-only inner-CV tuning.",
-        "features": ["LIMIT_BAL", "SEX", "EDUCATION", "MARRIAGE", "AGE", "PAY_0", "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6", "BILL_AMT1..6", "PAY_AMT1..6"],
-        "training_only_tuning": "All scalers and hyperparameters fit inside training folds.",
+        "summary_baseline": "Laplace (+1, +2) unpooled demographic_limit_cohort default rate.",
+        "domain_baseline": "HistGradientBoostingClassifier (loss='log_loss', max_iter=200, early_stopping=False, native categorical cohort + identical 21 covariates, inner 3-fold CV over max_depth in {3,5}, lr in {0.05,0.1}, l2 in {0.0,1.0}; secondary linear diagnostic: L2 logistic).",
+        "smoothing": "Training-only inner 3-fold CV tuning.",
+        "features": ["cohort", "log1p(LIMIT_BAL)", "AGE", "PAY_0", "PAY_2..PAY_6", "BILL_AMT1..6", "log1p(max(PAY_AMT1..6,0))", "SEX==2"],
+        "training_only_tuning": "All scalers, quartile edges, and hyperparameters fit strictly inside training folds.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "heldout_default_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "account",
-        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
-        "dependence_weighting": "Equal account weight.",
-        "uncertainty_method": "Paired bootstrap over accounts (95% CI).",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds using p_bar = mean_s p_i^(s) before log-loss.",
+        "dependence_weighting": "Equal original account weight (averaging 3 seed copies per ID before bootstrap).",
+        "uncertainty_method": "Frozen paired original-unit bootstrap over account ID (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -1019,7 +1073,21 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["brier_score", "ece_10bin", "roc_auc"]
+        "secondary_metrics": ["secondary_l2_logistic_nll", "brier_score", "ece_10bin"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_q9_credit.py",
+        "synthetic_test": "tests/test_daira20_phase3_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false,
+        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero Q9 raw data accessed prior to v0.2 freeze commit)."
       },
       "survival": {
         "applicable": false,
@@ -1440,7 +1508,7 @@
         "author": null,
         "date": null,
         "prior_access_confirmed": false,
-        "notes": "Cannon 2 Run-1 executed at c370ce1 under direct author authorization prior to R02 return (preserved verbatim in cannon2_summary.json); v1.1.2 repairs verified on synthetic tests; any post-Run-1 v1.1.2 rerun is classified as post-audit, never untouched pre-data."
+        "notes": "Cannon 2 Run-1 executed based on c370ce1 (with documented in-session executor/adapter changes) prior to R02 return (preserved verbatim in cannon2_summary.json; locked CONVERGENCE_FAILED per Mira R03, no rerun needed)."
       },
       "survival": {
         "applicable": false,
@@ -1651,94 +1719,118 @@
       "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Municipal Civic Operations (311 Service Equity)",
-      "dataset": "NYC Open Data 311 Service Requests (Fixed 12-Month Window)",
+      "dataset": "NYC Open Data 311 Service Requests (Fixed 2025 1% Subsample)",
       "is_synthetic": false,
       "data_access_status": "unaccessed_this_session_prior_unknown",
-      "readiness_status": "blocked",
-      "blockers": [
-        "Live Socrata full-table URL returns multi-GB rolling data; requires pinned Socrata query window & snapshot as-of date.",
-        "Requires administrative censoring at training cutoff plus declared continuous censored lpd margin (delta_nats) and agency x borough x complaint_type adapter."
-      ],
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
       "source": {
-        "urls": ["https://data.cityofnewyork.us/api/views/erm2-nwe9/rows.csv?accessType=DOWNLOAD"],
-        "objects": ["UNPINNED_SOCRATA_12MONTH_SLICE"],
-        "version_or_pin": "UNRESOLVED (requires pinned created_date window + as_of snapshot timestamp)",
-        "access_type": "public_socrata_unpinned_rolling",
+        "urls": ["https://data.cityofnewyork.us/resource/erm2-nwe9.csv"],
+        "objects": ["nyc311_erm2_nwe9_2025_1pct.csv (deterministic SHA-256 1% subsample of 2025 calendar window)"],
+        "version_or_pin": "Socrata erm2-nwe9 fixed 2025-01-01..2025-12-31 window, 1% SHA-256(unique_key) subsample persisted as one immutable local snapshot with SHA-256 receipt",
+        "immutable_pin": "socrata:nyc:erm2-nwe9:window=2025-01-01..2025-12-31:sha256_1pct_local_snapshot_receipt",
+        "access_type": "public_socrata_pinned_snapshot",
         "verified_accessible": true,
-        "join_keys": ["Unique Key"],
-        "observation_population": "311 service requests opened inside a fixed pre-declared 12-month calendar window.",
-        "filters": "Exclude negative resolution durations (Closed Date < Created Date) and log corrupt timestamps."
+        "join_keys": ["unique_key"],
+        "observation_population": "1% deterministic SHA-256 subsample of 2025 NYC 311 service requests (explicitly measuring administrative closure duration, NOT physical issue resolution).",
+        "filters": "Parse America/New_York timestamps via ambiguous='NaT', nonexistent='NaT' (excluding DST fall-back overlap cleanly); exclude duplicate keys, missing created_date, and negative durations; floor [0, 1/60) hr at 1/60 hr."
       },
       "outcome": {
-        "name": "right_censored_ticket_resolution_hours",
-        "units": "hours from Created Date to Closed Date (or administrative censoring cutoff)",
+        "name": "right_censored_administrative_closure_hours",
+        "units": "hours from created_date to closed_date (or administrative censoring cutoff)",
         "type": "right_censored_duration",
         "likelihood": "right_censored_lognormal",
-        "threshold_or_tie_rule": "Tickets still open at cutoff are right-censored at (cutoff - Created Date); sub-minute closures floored at 1/60 hr.",
+        "threshold_or_tie_rule": "Training rows administratively right-censored strictly at T_10 (2025-11-01 NY); test rows right-censored at separate T_end = min(T_12 + 30d, T_snap) (2026-01-31 NY); sub-minute closures floored at 1/60 hr.",
         "denominator_rule": "1 service request per row."
       },
       "model": {
-        "engines": ["A_agent_midas_censored"],
-        "builder_api": "midas_eval.design.build_agent_design + agent_midas censored compute submodel (requires pinned slice & adapter)",
-        "builder_supported_today": false,
-        "builder_config": null,
-        "required_extension": "Pinned Socrata query fetcher + administrative-censoring split adapter + signed-off delta_nats margin.",
-        "entities": "Borough",
-        "contexts": "Agency",
-        "items": "Complaint Type",
-        "prediction_time_covariates": ["Borough", "Agency", "Complaint Type", "Created Hour/DOW"],
-        "transforms": "log(resolution_hours).",
-        "priors": "Weakly informative Normal/HalfNormal.",
-        "headline_diagnostics_vars": ["mu_log_dur", "sigma_borough", "sigma_complaint"]
+        "engines": ["A_agent_midas_v0_2_duration_only"],
+        "builder_api": "midas_eval.design.build_agent_design(require_accuracy=False, X_dur_cov=...) + midas_eval.models.agent_midas.build_agent_midas_model(include_accuracy_submodel=False, include_compute_submodel=True)",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_accuracy_submodel": false,
+          "include_compute_submodel": true,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": true,
+          "include_suite_effects": false,
+          "include_task_family_effects": false,
+          "include_task_effects": true,
+          "include_covariates": false,
+          "include_dur_covariates": true,
+          "dur_cov_prior_sd": 1.0
+        },
+        "required_extension": "midas-eval v0.2 duration-only agent_midas + X_dur_cov + Socrata snapshot receipt protocol (implemented and synthetically verified).",
+        "entities": "borough (mapped to model)",
+        "contexts": "agency (mapped to scaffold)",
+        "items": "complaint_type (mapped to task_id)",
+        "prediction_time_covariates": ["borough", "agency", "complaint_type", "sin/cos(2pi*created_hour/24)", "day_of_week (6 indicators)"],
+        "transforms": "Exact right-censored LogNormal density on positive observed_hours + 8 deterministic cyclical hour/DOW duration covariates.",
+        "priors": "Default AgentMidasConfig duration priors + beta_dur_cov ~ Normal(0, 1.0); accuracy and kappa_* RVs cleanly omitted.",
+        "headline_diagnostics_vars": ["mu_tok", "sigma_tok", "sigma_psi", "sigma_task_tok", "beta_tok_scaffold", "beta_dur_cov"]
       },
       "estimand": {
-        "primary_estimand": "Chronological out-of-sample censored resolution-time log predictive density across boroughs and complaint types.",
-        "reference_population": "NYC 311 tickets created in the final 2 months of the pinned 12-month window.",
-        "ranking_semantics": "Complaint-mix- and censoring-adjusted borough wait-time ranking sensitivity."
+        "primary_estimand": "Chronological out-of-sample censored administrative closure duration log predictive density across boroughs, agencies, and complaint types.",
+        "reference_population": "NYC 311 requests created in months 11-12 of 2025 (2025-11-01 to 2025-12-31 NY) followed to T_end.",
+        "ranking_semantics": "Complaint-mix- and censoring-adjusted borough administrative closure duration sensitivity (not physical resolution)."
       },
       "split": {
         "split_unit": "service_request",
-        "grouping_keys": ["Created Date"],
-        "strategy": "chronological_last_2_months",
+        "grouping_keys": ["created_local_date"],
+        "strategy": "chronological_months_1_10_train_11_12_test_separate_censor_endpoints",
         "observed_fraction": 0.8333,
         "masked_fraction": 0.1667,
-        "cutoff_or_mask_rule": "First 10 months train (with tickets still open at month-10 cutoff administratively censored at month-10 cutoff); final 2 months test.",
+        "cutoff_or_mask_rule": "Months 1-10 train (administratively censored strictly at T_10=2025-11-01 NY even if closed later in snapshot); months 11-12 test (followed to separate T_end=min(2026-01-31 NY, T_snap)).",
         "split_seeds": [101],
-        "unseen_entity_rule": "Unseen complaint types draw from hierarchical prior.",
+        "unseen_entity_rule": "Unseen agencies/complaint_types marginalized per posterior draw from Normal(0, sigma_s^2).",
         "pair_derivation_rule": "Not applicable."
       },
       "baselines": {
-        "summary_baseline": "Naive uncensored mean log-duration per borough (dropping open tickets).",
-        "domain_baseline": "Right-censored AFT regression with Agency + Borough + Complaint Type.",
-        "smoothing": "Training-only regularization.",
-        "features": ["Borough", "Agency", "Complaint Type"],
-        "training_only_tuning": "All models fit strictly using information observable at the month-10 cutoff.",
+        "summary_baseline": "Naive uncensored per-borough LogNormal MLE fit on closed training requests only (event==1), evaluated on ALL test requests under the exact censored log-density.",
+        "domain_baseline": "Right-censored L2-penalized LogNormal AFT MLE on borough + agency + complaint_type + cyclical hour/DOW, tuned on chronological inner split (months 1-8 censored at T_8 vs months 9-10 censored at T_10, L2 in [0.01, 0.1, 1.0, 10.0]).",
+        "smoothing": "Training-only chronological inner validation over L2 grid [0.01, 0.1, 1.0, 10.0].",
+        "features": ["borough", "agency", "complaint_type", "sin/cos_hour", "day_of_week"],
+        "training_only_tuning": "All models fit strictly using closure information observable at T_10 (and T_8 for inner validation).",
         "resource_budget_sec": 1500
       },
       "scoring": {
-        "primary_endpoint": "heldout_censored_resolution_lpd",
+        "primary_endpoint": "heldout_censored_administrative_closure_lpd",
         "score_family": "censored_lpd",
-        "primary_score": "posterior_predictive_mean_censored_lpd_nats_per_ticket",
+        "primary_score": "posterior_predictive_mean_censored_lpd_nats_per_request",
         "scoring_unit": "service_request",
-        "aggregation_rule": "Mean censored lpd across test window tickets.",
-        "dependence_weighting": "Equal ticket weight; paired bootstrap over calendar days.",
-        "uncertainty_method": "Paired day-block bootstrap (95% CI).",
+        "aggregation_rule": "Exact log_mean_exp_density_across_draws across test window requests (nats/request, higher is better).",
+        "dependence_weighting": "Equal request weight; paired calendar-day cluster bootstrap (L=1 calendar day NY).",
+        "uncertainty_method": "Frozen paired calendar-day cluster bootstrap (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "absolute_delta_lpd_nats_per_obs",
           "margin_nats": 0.02,
           "sensitivity_margin_nats": 0.05,
-          "convention_note": "Study convention (exp(0.02)=1.0202, exp(0.05)=1.0513 geometric mean predictive likelihood ratio); not an externally anchored operational minimum. Pending Phase 3 v0.2 sign-off.",
-          "resolved": false
+          "convention_note": "Descriptive study convention (0.02 nats primary, 0.05 nats sensitivity; exp(0.02)=1.0202, exp(0.05)=1.0513 geometric mean predictive likelihood ratio), explicitly NOT an externally anchored operational minimum.",
+          "resolved": true
         },
-        "secondary_metrics": ["sla_binary_nll", "borough_wait_rank_sensitivity", "censoring_understatement_pct"]
+        "secondary_metrics": ["sensitivity_0_05_nats_band", "status_exclusion_sensitivity"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_u6_311.py",
+        "synthetic_test": "tests/test_daira20_phase3_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "log_mean_exp_density_across_draws"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false,
+        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero U6 raw data accessed prior to v0.2 freeze commit)."
       },
       "survival": {
         "applicable": true,
-        "event": "ticket_closed (Closed Date <= cutoff)",
-        "time_origin": "Created Date",
-        "observed_followup": "min(Closed Date, cutoff) - Created Date",
-        "administrative_censoring_rule": "Training tickets with Closed Date > train_cutoff are administratively censored at train_cutoff (never borrowing future closure dates).",
-        "competing_outcomes": "Duplicate/cancelled closures flagged as non-resolution sensitivity."
+        "event": "administrative_closure (closed_date <= censoring_endpoint)",
+        "time_origin": "created_date (America/New_York -> UTC)",
+        "observed_followup": "max(min(closed_date, cutoff) - created_date, 1/60 hr)",
+        "administrative_censoring_rule": "Training requests with closed_date > T_10 are administratively right-censored at T_10 (never borrowing month 11/12 closure dates); test requests followed to T_end.",
+        "competing_outcomes": "Cancelled/Pending/Assigned status exclusion reported as explicit sensitivity slice."
       }
     },
     {
@@ -1844,78 +1936,86 @@
       "legacy_v1_tier": "under_quantified",
       "wave": 2,
       "field": "Municipal Food-Safety & Restaurant Grading",
-      "dataset": "NYC DOHMH Restaurant Inspection Results",
+      "dataset": "NYC DOHMH Restaurant Inspection Results (`43nn-pn8j`, 2024-2025)",
       "is_synthetic": false,
       "data_access_status": "unaccessed_this_session_prior_unknown",
-      "readiness_status": "blocked",
-      "blockers": [
-        "Raw Socrata table is violation-row-level (multiple rows per inspection) and includes re-inspection grading truncation; requires pinned snapshot, inspection-level deduplication contract, and explicit re-inspection censoring specification.",
-        "Public agent_midas.py requires declared inspection-stage / cuisine covariate contract before confirmatory execution."
-      ],
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
       "source": {
-        "urls": ["https://data.cityofnewyork.us/api/views/43nn-pn8j/rows.csv?accessType=DOWNLOAD"],
-        "objects": ["UNPINNED_DOHMH_SNAPSHOT"],
-        "version_or_pin": "UNRESOLVED (rolling Socrata table; requires pinned inspection date window)",
-        "access_type": "public_socrata_unpinned_rolling",
+        "urls": ["https://data.cityofnewyork.us/resource/43nn-pn8j.csv"],
+        "objects": ["dohmh_43nn_pn8j_2024_2025.csv (paginated Socrata 24-month historical window)"],
+        "version_or_pin": "Socrata 43nn-pn8j fixed 2024-01-01..2025-12-31 window persisted as one immutable local snapshot with SHA-256 receipt",
+        "immutable_pin": "socrata:nyc:43nn-pn8j:window=2024-01-01..2025-12-31:local_snapshot_receipt",
+        "access_type": "public_socrata_pinned_snapshot",
         "verified_accessible": true,
-        "join_keys": ["CAMIS", "INSPECTION DATE", "INSPECTION TYPE"],
-        "observation_population": "Graded cycle inspections deduplicated to 1 row per (CAMIS, INSPECTION DATE, INSPECTION TYPE).",
-        "filters": "Exclude placeholder date '01/01/1900' and non-graded administrative inspections; preserve initial vs re-inspection flag."
+        "join_keys": ["camis", "inspection_date", "inspection_type"],
+        "observation_population": "Retrospective, active-at-snapshot, conditional A/B/C graded Cycle Inspections (Initial and Re-inspection) deduplicated to 1 row per (camis, inspection_date, inspection_type).",
+        "filters": "Exclude placeholder 1900-01-01 and non-cycle administrative inspections; quarantine inspections with conflicting non-missing grades; retain conditional grade in {'A','B','C'} (logging pending/ungraded fraction); strictly exclude score/violation/action/grade_date/record_date from predictors."
       },
       "outcome": {
-        "name": "grade_a_awarded",
+        "name": "grade_a_awarded_conditional_abc",
         "units": "binary indicator (1=Grade A, 0=Grade B/C)",
         "type": "binary",
-        "likelihood": "bernoulli",
-        "threshold_or_tie_rule": "Exclude pending/ungraded ('Z','P','N') inspections from binary endpoint and log pending rate separately.",
+        "likelihood": "sufficient_binomial",
+        "threshold_or_tie_rule": "Conditional A/B/C graded inspections only; pending/ungraded ('Z','P','N', missing) logged separately by stage and split window.",
         "denominator_rule": "1 deduplicated graded inspection per row."
       },
       "model": {
-        "engines": ["A_agent_midas", "design_audit"],
-        "builder_api": "midas_eval.design.build_agent_design + agent_midas (pending pinned inspection deduplication & stage covariate contract)",
-        "builder_supported_today": false,
-        "builder_config": null,
-        "required_extension": "Inspection-level deduplication contract + initial-vs-reinspection selection modeling.",
-        "entities": "CAMIS (restaurant)",
-        "contexts": "BORO x inspection_stage (initial vs re-inspection)",
-        "items": "CUISINE DESCRIPTION",
-        "prediction_time_covariates": ["CAMIS", "BORO", "CUISINE DESCRIPTION", "inspection_stage"],
-        "transforms": "Deduplicate violation rows strictly by (CAMIS, INSPECTION DATE, INSPECTION TYPE).",
-        "priors": "Weakly informative Normal/HalfNormal.",
-        "headline_diagnostics_vars": ["sigma_restaurant", "sigma_cuisine", "beta_stage"]
+        "engines": ["A_agent_midas_v0_2"],
+        "builder_api": "midas_eval.design.build_agent_design + midas_eval.models.agent_midas.build_agent_midas_model",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_compute_submodel": false,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": true,
+          "include_suite_effects": false,
+          "include_task_family_effects": false,
+          "include_task_effects": true,
+          "use_binomial_aggregation": true,
+          "include_covariates": false
+        },
+        "required_extension": "Pinned Socrata snapshot receipt protocol + violation-row deduplication & conflict quarantine runner (implemented and synthetically verified).",
+        "entities": "camis (restaurant mapped to model)",
+        "contexts": "boro x inspection_stage (initial vs reinspection mapped to scaffold)",
+        "items": "cuisine_description (mapped to task_id)",
+        "prediction_time_covariates": ["camis", "boro", "cuisine_description", "inspection_stage"],
+        "transforms": "Deduplicate violation rows strictly by (camis, inspection_date, inspection_type); strip all contemporaneous score/violation/action fields.",
+        "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal.",
+        "headline_diagnostics_vars": ["mu_acc", "sigma_theta", "beta_acc_scaffold", "sigma_task_acc"]
       },
       "estimand": {
-        "primary_estimand": "Chronological out-of-sample P(Grade A | restaurant, cuisine, borough, inspection stage).",
-        "reference_population": "Final 20% of graded cycle inspections by date.",
-        "ranking_semantics": "Cuisine-adjusted borough/restaurant compliance sensitivity."
+        "primary_estimand": "Retrospective, active-at-snapshot, conditional A/B/C graded-inspection P(Grade A | restaurant, cuisine, borough, inspection stage).",
+        "reference_population": "Final 20% of unique inspection dates in 2024-2025 conditional on A/B/C graded cycle inspections.",
+        "ranking_semantics": "Cuisine-adjusted borough/restaurant compliance sensitivity (explicitly NOT performance over historically closed establishments or pending inspections)."
       },
       "split": {
         "split_unit": "inspection",
-        "grouping_keys": ["INSPECTION DATE", "CAMIS"],
-        "strategy": "chronological_last_20pct_inspections",
+        "grouping_keys": ["inspection_date", "camis"],
+        "strategy": "chronological_last_20pct_dates",
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
-        "cutoff_or_mask_rule": "Global inspection-date cutoff at 80th percentile.",
+        "cutoff_or_mask_rule": "Global chronological cutoff t* = 80th percentile of sorted unique inspection_dates (train <= t*, test > t*; all inspections on a date stay together; training uses snapshot-final adjudicated grades).",
         "split_seeds": [101],
-        "unseen_entity_rule": "New restaurants draw from hierarchical prior.",
+        "unseen_entity_rule": "Unseen restaurants and cuisines marginalized per posterior draw from Normal(0, sigma_s^2).",
         "pair_derivation_rule": "Not applicable."
       },
       "baselines": {
-        "summary_baseline": "Unadjusted historical restaurant/borough Grade-A proportion.",
-        "domain_baseline": "Regularized logistic regression on restaurant history + cuisine + borough + inspection stage.",
-        "smoothing": "Training-only inner-CV tuning.",
-        "features": ["CAMIS", "BORO", "CUISINE DESCRIPTION", "inspection_stage"],
-        "training_only_tuning": "Fit strictly before date cutoff.",
+        "summary_baseline": "Laplace (+1, +2) training-window (boro, inspection_stage) Grade-A rate.",
+        "domain_baseline": "Sparse L2-penalized logistic regression on camis + cuisine_description + boro x inspection_stage (chronological inner 80/20 validation over L2 in [0.01, 0.1, 1.0, 10.0]).",
+        "smoothing": "Training-only chronological inner 80/20 L2 selection.",
+        "features": ["camis", "boro", "cuisine_description", "inspection_stage"],
+        "training_only_tuning": "Fit strictly on inspection_date <= t*.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "chronological_grade_a_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "inspection",
-        "aggregation_rule": "Mean binary NLL across test inspections.",
-        "dependence_weighting": "Equal inspection weight; cluster bootstrap over CAMIS.",
-        "uncertainty_method": "Paired cluster bootstrap over restaurants (95% CI).",
+        "aggregation_rule": "Mean binary NLL across test inspections using p_bar = mean_s p_i^(s) before log-loss.",
+        "dependence_weighting": "Equal inspection weight; paired restaurant-clustered (camis) bootstrap.",
+        "uncertainty_method": "Frozen paired CAMIS-clustered bootstrap (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -1923,7 +2023,21 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["brier_score", "ece_10bin", "cuisine_adjustment_sensitivity"]
+        "secondary_metrics": ["brier_score", "ece_10bin", "pending_ungraded_fraction_audit"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_u8_restaurants.py",
+        "synthetic_test": "tests/test_daira20_phase3_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false,
+        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero U8 raw data accessed prior to v0.2 freeze commit)."
       },
       "survival": {
         "applicable": false,
@@ -1943,23 +2057,20 @@
       "dataset": "ProPublica COMPAS Recidivism Analysis",
       "is_synthetic": false,
       "data_access_status": "unaccessed_this_session_prior_unknown",
-      "readiness_status": "blocked",
-      "blockers": [
-        "v1.0 registered compas-scores-raw.csv (which lacks the two_year_recid outcome column); requires registering compas-scores-two-years.csv.",
-        "Auditing group-specific slope/sharpness and multivariable priors/age/charge-degree adjustment requires a declared multivariable calibration builder beyond public agent_midas.py."
-      ],
+      "readiness_status": "contract_drafted_pending_signoff",
+      "blockers": [],
       "source": {
         "urls": [
           "https://raw.githubusercontent.com/propublica/compas-analysis/c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec/compas-scores-two-years.csv"
         ],
-        "objects": ["compas-scores-two-years.csv (corrected from v1.0 compas-scores-raw.csv)"],
+        "objects": ["compas-scores-two-years.csv"],
         "version_or_pin": "propublica/compas-analysis@c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec (2016-05-22)",
         "immutable_pin": "git:propublica/compas-analysis@c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec:compas-scores-two-years.csv",
         "access_type": "public_direct_csv",
         "verified_accessible": true,
         "join_keys": ["id"],
-        "observation_population": "ProPublica two-year Broward County pretrial cohort (applying ProPublica's documented screening-date/charge filters explicitly logged).",
-        "filters": "Apply standard ProPublica filter (days_b_screening_arrest in [-30, 30], is_recid != -1, c_charge_degree != 'O', score_text != 'N/A')."
+        "observation_population": "ProPublica two-year Broward County pretrial cohort (statistical predictive calibration & subgroup-slope audit of recorded two_year_recid; NOT a causal or normative fairness/sentencing conclusion).",
+        "filters": "Apply standard ProPublica filter (days_b_screening_arrest in [-30, 30], is_recid != -1, c_charge_degree != 'O', score_text != 'N/A'); log every exclusion count verbatim."
       },
       "outcome": {
         "name": "two_year_recid",
@@ -1970,51 +2081,62 @@
         "denominator_rule": "1 defendant screening per row."
       },
       "model": {
-        "engines": ["A_agent_midas", "B_judge_bt_midas"],
-        "builder_api": "UNIMPLEMENTED_SUBGROUP_CALIBRATION_SLOPE_MIDAS",
-        "builder_supported_today": false,
-        "builder_config": null,
-        "required_extension": "Hierarchical subgroup intercept + discrimination slope calibration model adjusting for priors_count, age, and charge degree.",
-        "entities": "race subgroup",
-        "contexts": "c_charge_degree (F/M)",
-        "items": "decile_score",
-        "prediction_time_covariates": ["decile_score", "priors_count", "age", "c_charge_degree", "race"],
-        "transforms": "Standardize continuous predictors inside training folds.",
-        "priors": "Weakly informative Normal/HalfNormal.",
-        "headline_diagnostics_vars": ["beta_score_by_group", "alpha_group"]
+        "engines": ["A_agent_midas_v0_2"],
+        "builder_api": "midas_eval.design.build_agent_design(X_cov=...) + midas_eval.models.agent_midas.build_agent_midas_model(include_covariates=True, cov_prior_sd=...)",
+        "builder_supported_today": true,
+        "builder_config": {
+          "include_compute_submodel": false,
+          "couple_model_effects": false,
+          "include_model_horizon_slopes": false,
+          "include_scaffold_effects": true,
+          "include_suite_effects": false,
+          "include_task_family_effects": false,
+          "include_task_effects": false,
+          "include_covariates": true,
+          "cov_prior_sd": "tuple(1.0, 1.0, 1.0, 0.5 x (G-1) subgroup slope contrasts)",
+          "use_binomial_aggregation": null
+        },
+        "required_extension": "midas-eval v0.2 opt-in X_cov with per-column cov_prior_sd (implemented and synthetically verified).",
+        "entities": "race subgroup (mapped to model)",
+        "contexts": "c_charge_degree (F/M mapped to scaffold)",
+        "items": "none",
+        "prediction_time_covariates": ["z_decile_score (ref slope)", "z_priors_count", "z_age", "1[race==g]*z_decile_score contrasts", "c_charge_degree", "race"],
+        "transforms": "Non-collinear reference-coded subgroup calibration slopes (reference = largest training subgroup, prior_sd=1.0; G-1 contrast slopes prior_sd=0.5); continuous inputs z-scored inside training folds.",
+        "priors": "Default AgentMidasConfig hierarchical Normal/HalfNormal + base beta_cov ~ Normal(0, 1.0) + subgroup contrast slopes ~ Normal(0, 0.5).",
+        "headline_diagnostics_vars": ["mu_acc", "theta", "sigma_theta", "beta_acc_scaffold", "beta_cov"]
       },
       "estimand": {
-        "primary_estimand": "Out-of-sample P(two_year_recid=1 | COMPAS decile, covariates) and subgroup calibration/slope audit.",
-        "reference_population": "Broward County two-year pretrial cohort.",
-        "ranking_semantics": "Risk-calibration audit (explicitly NOT an operational sentencing recommendation)."
+        "primary_estimand": "Out-of-sample P(two_year_recid=1 | COMPAS decile, priors, age, charge degree, subgroup) and posterior subgroup calibration slopes s_ref=beta_score, s_g=beta_score+beta_g.",
+        "reference_population": "Broward County two-year pretrial cohort under standard ProPublica filter.",
+        "ranking_semantics": "Statistical calibration & subgroup-slope audit only (explicitly NOT a causal or normative fairness or sentencing recommendation)."
       },
       "split": {
         "split_unit": "defendant",
         "grouping_keys": ["race", "two_year_recid"],
-        "strategy": "stratified_5fold",
+        "strategy": "stratified_5fold_with_rare_stratum_fold_pooling",
         "observed_fraction": 0.8,
         "masked_fraction": 0.2,
-        "cutoff_or_mask_rule": "Stratified 5-fold CV by (race, two_year_recid).",
+        "cutoff_or_mask_rule": "Stratified 5-fold defendant CV on (race_strat, two_year_recid) across seeds [101, 202, 303]; any (race, y) stratum with < 5 rows is pooled into 'Other' strictly for fold keys while preserving original race labels in modeling.",
         "split_seeds": [101, 202, 303],
-        "unseen_entity_rule": "Not applicable.",
+        "unseen_entity_rule": "Any unseen race subgroup marginalized per posterior draw from Normal(0, sigma_theta_s^2).",
         "pair_derivation_rule": "Not applicable."
       },
       "baselines": {
-        "summary_baseline": "Unadjusted COMPAS decile-score empirical recidivism mapping (ignoring covariates/subgroup calibration).",
-        "domain_baseline": "L2 logistic regression with decile_score + priors_count + age + charge_degree + interactions.",
-        "smoothing": "Training-only inner-CV tuning.",
-        "features": ["decile_score", "priors_count", "age", "c_charge_degree"],
-        "training_only_tuning": "Fit strictly on training folds.",
+        "summary_baseline": "Laplace (+1, +2) unadjusted empirical COMPAS decile_score (1..10) recidivism rate (group-blind, NO race, NO covariates).",
+        "domain_baseline": "Group-Aware Matched-Info L2 Logistic on identical features as MIDAS (decile_score, priors_count, age, c_charge_degree, race indicators, and reference-coded race x decile_score contrasts; inner 3-fold CV L2 in [0.01,0.1,1.0,10.0]); reported alongside explicit Group-Blind L2 Logistic without race or race x score.",
+        "smoothing": "Training-only inner 3-fold CV L2 selection.",
+        "features": ["decile_score", "priors_count", "age", "c_charge_degree", "race (group-aware & MIDAS only)", "race x decile_score (group-aware & MIDAS only)"],
+        "training_only_tuning": "All scalers and penalties fit strictly inside training folds.",
         "resource_budget_sec": 1500
       },
       "scoring": {
         "primary_endpoint": "heldout_recidivism_binary_nll",
         "score_family": "binary_nll",
-        "primary_score": "posterior_predictive_mean_binary_nll",
+        "primary_score": "marginal_posterior_predictive_mean_binary_nll",
         "scoring_unit": "defendant",
-        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds.",
-        "dependence_weighting": "Equal defendant weight.",
-        "uncertainty_method": "Paired bootstrap over defendants (95% CI).",
+        "aggregation_rule": "Mean binary NLL across 5 folds x 3 seeds using p_bar = mean_s p_i^(s) before log-loss.",
+        "dependence_weighting": "Equal original defendant weight (averaging 3 seed copies per id before bootstrap).",
+        "uncertainty_method": "Frozen paired original-unit bootstrap over defendant id (seed=20261207, 2000 reps, 95% CI).",
         "practical_margin": {
           "type": "relative_nll_bands",
           "gain_gte": 0.05,
@@ -2022,7 +2144,21 @@
           "loss_lt": -0.05,
           "resolved": true
         },
-        "secondary_metrics": ["ece_10bin_by_subgroup", "brier_score", "subgroup_calibration_slope_audit"]
+        "secondary_metrics": ["group_blind_l2_nll", "ece_10bin_by_subgroup", "brier_score", "subgroup_calibration_slopes"]
+      },
+      "execution_contract": {
+        "runner_script": "scripts/daira20/run_u9_compas.py",
+        "synthetic_test": "tests/test_daira20_phase3_synthetic.py",
+        "bootstrap_seed": 20261207,
+        "bootstrap_reps": 2000,
+        "posterior_predictive_rule": "mean_p_across_draws_before_log_score"
+      },
+      "author_signoff": {
+        "signed_off": false,
+        "author": null,
+        "date": null,
+        "prior_access_confirmed": false,
+        "notes": "Phase 3 v0.2 pre-data contract endorsed in Mira R03 (zero U9 raw data accessed prior to v0.2 freeze commit)."
       },
       "survival": {
         "applicable": false,

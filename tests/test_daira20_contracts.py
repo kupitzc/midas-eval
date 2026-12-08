@@ -41,9 +41,9 @@ def test_registry_retains_all_20_domains_and_passes_structural_validation() -> N
     assert len(domains) == 20
     assert data["readiness_summary"] == {
         "ready": 0,
-        "contract_drafted_pending_signoff": 4,
+        "contract_drafted_pending_signoff": 10,
         "exploratory_pilot_accessed": 4,
-        "blocked": 12,
+        "blocked": 6,
     }
     # Spot-check protocol/registry consistency for key amended domains
     assert domains["Q2"]["split"]["observed_fraction"] == pytest.approx(0.2)

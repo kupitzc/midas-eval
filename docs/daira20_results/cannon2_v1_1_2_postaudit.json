@@ -1,0 +1,904 @@
+{
+  "meta": {
+    "contract_commit": "21eaf3786ff3caf6a7e535e2042b9b4a06aa51d8",
+    "git_dirty": true,
+    "registry_revision": "1.1.2",
+    "cli_args": [
+      "--domains",
+      "Q6",
+      "--out",
+      "docs/daira20_results/cannon2_v1_1_2_postaudit.json"
+    ],
+    "output_path": "docs\\daira20_results\\cannon2_v1_1_2_postaudit.json",
+    "sampler_schedule": {
+      "attempt_1": {
+        "chains": 4,
+        "tune": 1000,
+        "draws": 1000,
+        "target_accept": 0.9,
+        "sampler_seed": 20261207,
+        "runtime_cap_sec": 600.0
+      },
+      "attempt_2": {
+        "chains": 4,
+        "tune": 1500,
+        "draws": 1000,
+        "target_accept": 0.95,
+        "sampler_seed": 20261208,
+        "runtime_cap_sec": 900.0
+      },
+      "hard_deadline_enforced": true
+    },
+    "executed_utc": "2026-12-07T23:42:44Z",
+    "raw_manifest": [
+      {
+        "domain": "Q2",
+        "rel_path": "Q2_verbagg/VerbAgg.csv",
+        "url": "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/cc03c29690889dbe83089f5206e2422db8c3f71f/csv/lme4/VerbAgg.csv",
+        "pin": "git:vincentarelbundock/Rdatasets@cc03c29690889dbe83089f5206e2422db8c3f71f:csv/lme4/VerbAgg.csv",
+        "bytes": 353362,
+        "sha256": "4d3c3a0c4497e5a87b873038996a9878136b188ec5bef3b873dcb4858c18b75b"
+      },
+      {
+        "domain": "Q3",
+        "rel_path": "Q3_lichess/chess.csv",
+        "url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/d54ea404bbf7bfc786c2aada117650a7b86d327b/data/2024/2024-10-01/chess.csv",
+        "pin": "git:rfordatascience/tidytuesday@d54ea404bbf7bfc786c2aada117650a7b86d327b:data/2024/2024-10-01/chess.csv",
+        "bytes": 7691620,
+        "sha256": "3d2b0f197462074259aca0ba2e9435cf0a74641ff34944c90f34ba476b91e4c7"
+      },
+      {
+        "domain": "U3",
+        "rel_path": "U3_eurovision/eurovision.csv",
+        "url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/da166df8840a64349af9ddec717bdc0214a502bc/data/2022/2022-05-17/eurovision.csv",
+        "pin": "git:rfordatascience/tidytuesday@da166df8840a64349af9ddec717bdc0214a502bc:data/2022/2022-05-17/eurovision.csv",
+        "bytes": 509716,
+        "sha256": "b78f5b18cc49e49134703e21540259c7b3c7ae183536da5aa29822b392d9e45c"
+      },
+      {
+        "domain": "U3",
+        "rel_path": "U3_eurovision/eurovision-votes.csv",
+        "url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/da166df8840a64349af9ddec717bdc0214a502bc/data/2022/2022-05-17/eurovision-votes.csv",
+        "pin": "git:rfordatascience/tidytuesday@da166df8840a64349af9ddec717bdc0214a502bc:data/2022/2022-05-17/eurovision-votes.csv",
+        "bytes": 2190402,
+        "sha256": "2ecdabeb16cfea11962287edd37e4a3ce4fd5b17c198e175e0b0915d6eed4a0f"
+      },
+      {
+        "domain": "Q6",
+        "rel_path": "Q6_cipriani/Cipriani_GRISELDA_2018.xlsx",
+        "url": "https://data.mendeley.com/public-files/datasets/83rthbp8ys/files/8bd604c3-6b8f-4d32-a904-5e191a80b859/file_downloaded",
+        "pin": "doi:10.17632/83rthbp8ys.2/file:8bd604c3-6b8f-4d32-a904-5e191a80b859/Cipriani et al_GRISELDA_Lancet 2018_Open data.xlsx",
+        "bytes": 189027,
+        "sha256": "16743cadb138a9fe35561c49c6c32aee382d236a49ae5063cce5385707c00afc"
+      }
+    ]
+  },
+  "Q6": {
+    "domain_id": "Q6",
+    "execution_status": "VALID_CONVERGED",
+    "vs_summary_band": "INTERMEDIATE",
+    "vs_domain_band": "NEAR-TIE",
+    "summary_converged": true,
+    "domain_converged": true,
+    "summary_nll_mean": 0.6823209007826283,
+    "domain_nll_mean": 0.6658361261818712,
+    "midas_nll_mean": 0.6652039520589544,
+    "secondary_count_delta_lpd_vs_summary": 2.223139907714866,
+    "secondary_count_delta_lpd_vs_domain": 0.4048545360863571,
+    "bootstrap_vs_summary": {
+      "n_clusters": 469,
+      "bootstrap_seed": 20261207,
+      "bootstrap_reps": 2000,
+      "baseline_mean": 0.6823209007826283,
+      "midas_mean": 0.6652039520589546,
+      "diff_midas_minus_base": -0.017116948723673753,
+      "diff_se": 0.0019110883308990725,
+      "diff_ci95_lo": -0.020870410276992997,
+      "diff_ci95_hi": -0.013550703412487805,
+      "rel_gain_point": 0.025086361423254742,
+      "rel_gain_ci95_lo": 0.019821685935595326,
+      "rel_gain_ci95_hi": 0.03064711890186854
+    },
+    "bootstrap_vs_domain": {
+      "n_clusters": 469,
+      "bootstrap_seed": 20261207,
+      "bootstrap_reps": 2000,
+      "baseline_mean": 0.665836126181871,
+      "midas_mean": 0.6652039520589546,
+      "diff_midas_minus_base": -0.0006321741229164957,
+      "diff_se": 0.00024310297692855412,
+      "diff_ci95_lo": -0.001137521676830236,
+      "diff_ci95_hi": -0.00016877507649037425,
+      "rel_gain_point": 0.00094944401190965,
+      "rel_gain_ci95_lo": 0.00025153297079828817,
+      "rel_gain_ci95_hi": 0.0017018955504006688
+    },
+    "seed_reports": [
+      {
+        "split_seed": 101,
+        "fold_info": {
+          "n_folds": 5,
+          "n_eligible_test_arms": 1007,
+          "n_eligible_test_patients": 111073,
+          "n_train_only_excluded_arms": 3,
+          "n_train_only_excluded_patients": 123,
+          "n_singleton_study_arms": 3,
+          "n_rare_drug_arms": 0,
+          "n_unplaceable_arms": 0,
+          "fold_arm_counts": [
+            201,
+            202,
+            201,
+            201,
+            202
+          ]
+        },
+        "summary_converged": true,
+        "domain_converged": true,
+        "summary_marginal_patient_nll": 0.6824262762882897,
+        "domain_marginal_patient_nll": 0.6658694791331813,
+        "midas_marginal_patient_nll": 0.6651991143492059,
+        "secondary_midas_count_lpd_per_arm": -3.4154589980945924,
+        "secondary_summary_count_lpd_per_arm": -5.650917677430288,
+        "secondary_domain_count_lpd_per_arm": -3.8246881536871147,
+        "secondary_count_delta_lpd_vs_summary": 2.235458679335696,
+        "secondary_count_delta_lpd_vs_domain": 0.40922915559252204,
+        "fold_graph_audits": [
+          {
+            "fold": 0,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 1,
+            "is_connected": false,
+            "n_components": 2,
+            "component_entity_counts": [
+              21,
+              1
+            ],
+            "warnings": [
+              "`Drug` x `StudyID` bipartite graph is DISCONNECTED into 2 components (entity counts: [21, 1]); between-component contrasts are prior-dependent."
+            ]
+          },
+          {
+            "fold": 2,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 3,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 4,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          }
+        ],
+        "fold_retries": [
+          {
+            "fold": 0,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 12.876,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0131237475388686,
+                "min_ess_bulk": 288.88651529249074,
+                "min_ess_tail": 496.32839007130224,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 1,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 12.007,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.010013156252184,
+                "min_ess_bulk": 356.31613303170127,
+                "min_ess_tail": 624.0001503335384,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 2,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.846,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0116375563918563,
+                "min_ess_bulk": 312.423152354384,
+                "min_ess_tail": 502.88399036051845,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 3,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.735,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0148386257248851,
+                "min_ess_bulk": 264.94972856966444,
+                "min_ess_tail": 372.4352287910823,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 4,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.669,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0126233146032322,
+                "min_ess_bulk": 356.19431395023713,
+                "min_ess_tail": 657.653646781334,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "split_seed": 202,
+        "fold_info": {
+          "n_folds": 5,
+          "n_eligible_test_arms": 1007,
+          "n_eligible_test_patients": 111073,
+          "n_train_only_excluded_arms": 3,
+          "n_train_only_excluded_patients": 123,
+          "n_singleton_study_arms": 3,
+          "n_rare_drug_arms": 0,
+          "n_unplaceable_arms": 0,
+          "fold_arm_counts": [
+            201,
+            201,
+            202,
+            201,
+            202
+          ]
+        },
+        "summary_converged": true,
+        "domain_converged": true,
+        "summary_marginal_patient_nll": 0.6816732192295095,
+        "domain_marginal_patient_nll": 0.6655978407118565,
+        "midas_marginal_patient_nll": 0.664873875198053,
+        "secondary_midas_count_lpd_per_arm": -3.3981441527323453,
+        "secondary_summary_count_lpd_per_arm": -5.567854810806746,
+        "secondary_domain_count_lpd_per_arm": -3.794726193039835,
+        "secondary_count_delta_lpd_vs_summary": 2.169710658074402,
+        "secondary_count_delta_lpd_vs_domain": 0.3965820403074901,
+        "fold_graph_audits": [
+          {
+            "fold": 0,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 1,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 2,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 3,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 4,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          }
+        ],
+        "fold_retries": [
+          {
+            "fold": 0,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.992,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0116009814334832,
+                "min_ess_bulk": 335.3743588463662,
+                "min_ess_tail": 533.0391639406785,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 1,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.798,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0090007674655537,
+                "min_ess_bulk": 339.2569917684409,
+                "min_ess_tail": 597.5991181071596,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 2,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.547,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0154376541282344,
+                "min_ess_bulk": 257.5814604056877,
+                "min_ess_tail": 429.46769836915723,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 3,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 12.036,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0195561415287107,
+                "min_ess_bulk": 277.5980109213597,
+                "min_ess_tail": 487.3858688835625,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 4,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.535,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0348117700072006,
+                "min_ess_bulk": 223.67350815794245,
+                "min_ess_tail": 298.1996935457654,
+                "divergences": 0,
+                "passed_gate": false,
+                "failure_reasons": [
+                  "rhat_exceeded:1.0348>1.02"
+                ]
+              },
+              {
+                "attempt": 2,
+                "chains": 4,
+                "tune": 1500,
+                "draws": 1000,
+                "target_accept": 0.95,
+                "sampler_seed": 20261208,
+                "runtime_cap_sec": 900.0,
+                "elapsed_sec": 12.472,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0179167564918938,
+                "min_ess_bulk": 294.78910628186,
+                "min_ess_tail": 561.6354661264735,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "split_seed": 303,
+        "fold_info": {
+          "n_folds": 5,
+          "n_eligible_test_arms": 1007,
+          "n_eligible_test_patients": 111073,
+          "n_train_only_excluded_arms": 3,
+          "n_train_only_excluded_patients": 123,
+          "n_singleton_study_arms": 3,
+          "n_rare_drug_arms": 0,
+          "n_unplaceable_arms": 0,
+          "fold_arm_counts": [
+            202,
+            201,
+            202,
+            201,
+            201
+          ]
+        },
+        "summary_converged": true,
+        "domain_converged": true,
+        "summary_marginal_patient_nll": 0.6828632068300856,
+        "domain_marginal_patient_nll": 0.6660410587005756,
+        "midas_marginal_patient_nll": 0.6655388666296046,
+        "secondary_midas_count_lpd_per_arm": -3.4348611209598148,
+        "secondary_summary_count_lpd_per_arm": -5.699111506694316,
+        "secondary_domain_count_lpd_per_arm": -3.8436135333188735,
+        "secondary_count_delta_lpd_vs_summary": 2.2642503857345004,
+        "secondary_count_delta_lpd_vs_domain": 0.40875241235905896,
+        "fold_graph_audits": [
+          {
+            "fold": 0,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 1,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 2,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 3,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          },
+          {
+            "fold": 4,
+            "is_connected": true,
+            "n_components": 1,
+            "component_entity_counts": [
+              22
+            ],
+            "warnings": []
+          }
+        ],
+        "fold_retries": [
+          {
+            "fold": 0,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.679,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0119348126573349,
+                "min_ess_bulk": 406.34277710859936,
+                "min_ess_tail": 649.6631175650998,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 1,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.78,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0133794322489096,
+                "min_ess_bulk": 321.43724527904345,
+                "min_ess_tail": 509.38890114121835,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 2,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.694,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0116931490560743,
+                "min_ess_bulk": 274.2268863979682,
+                "min_ess_tail": 560.5207943151103,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 3,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.487,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0119354588230136,
+                "min_ess_bulk": 342.8911779561711,
+                "min_ess_tail": 526.7975582224399,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          },
+          {
+            "fold": 4,
+            "status": "VALID_CONVERGED",
+            "retry_logs": [
+              {
+                "attempt": 1,
+                "chains": 4,
+                "tune": 1000,
+                "draws": 1000,
+                "target_accept": 0.9,
+                "sampler_seed": 20261207,
+                "runtime_cap_sec": 600.0,
+                "elapsed_sec": 11.71,
+                "hard_deadline_enforced": true,
+                "terminated_at_deadline": false,
+                "headline_vars": [
+                  "mu_acc",
+                  "theta",
+                  "sigma_theta",
+                  "sigma_task_acc"
+                ],
+                "missing_vars": [],
+                "max_rhat": 1.0152180086625606,
+                "min_ess_bulk": 341.1438410422852,
+                "min_ess_tail": 530.0164346936858,
+                "divergences": 0,
+                "passed_gate": true,
+                "failure_reasons": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "clean_meta": {
+      "n_raw_arms": 1086,
+      "n_repeated_dose_arms_pooled": 76,
+      "n_unique_arms": 1010,
+      "n_studies": 472,
+      "n_drugs": 22,
+      "total_patients": 111196
+    },
+    "xlsx_load_meta": {
+      "xlsx_sheet": "DATA",
+      "xlsx_sheet_path": "xl/worksheets/sheet1.xml",
+      "xlsx_header_row": 3,
+      "xlsx_rows_scanned": 1265,
+      "n_missing_or_star_arms_excluded": 108,
+      "n_fractional_backcalc_arms_excluded": 5,
+      "n_direct_responder_arms_included": 794,
+      "n_imputed_responder_arms_included": 292,
+      "fractional_examples": [
+        [
+          "Li2006",
+          "citalopram",
+          "19.012"
+        ],
+        [
+          "Hu2009",
+          "citalopram",
+          "18.997999999999998"
+        ],
+        [
+          "Li2010",
+          "escitalopram",
+          "19.999200000000002"
+        ],
+        [
+          "Li2010",
+          "citalopram",
+          "18.999200000000002"
+        ],
+        [
+          "Kramer1998",
+          "paroxetine",
+          "33.120000000000005"
+        ]
+      ],
+      "arm_identity_receipt": {
+        "verified_distinct_dose_or_formulation_groups": 64,
+        "verified_distinct_dose_or_formulation_rows": 140,
+        "quarantined_collision_groups": []
+      },
+      "n_canonical_drugs": 22,
+      "n_exact_integer_arms": 1086
+    },
+    "elapsed_sec": 216.8
+  }
+}

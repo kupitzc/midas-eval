@@ -85,6 +85,10 @@ class IndexedAgentDesign:
     has_compute: np.ndarray
     is_right_censored: np.ndarray
     audit: DesignAudit
+    X_cov: np.ndarray | None = None
+    cov_names: tuple[str, ...] = ()
+    X_dur_cov: np.ndarray | None = None
+    dur_cov_names: tuple[str, ...] = ()
 
 
 def _is_bipartite_connected(count_table: pd.DataFrame) -> bool:
@@ -121,9 +125,9 @@ def _is_bipartite_connected(count_table: pd.DataFrame) -> bool:
     return len(visited) == len(nonzero_nodes)
 
 
-def audit_design_overlap(df: pd.DataFrame) -> DesignAudit:
+def audit_design_overlap(df: pd.DataFrame, *, require_accuracy: bool = True) -> DesignAudit:
     """Audit trial-level design overlap, bipartite connectedness, and data hygiene."""
-    clean = validate_agent_trials(df, drop_fatal_errors=False)
+    clean = validate_agent_trials(df, drop_fatal_errors=False, require_accuracy=require_accuracy)
 
     model_suite = pd.crosstab(clean["model"], clean["suite"])
     model_scaffold = pd.crosstab(clean["model"], clean["scaffold"])
@@ -188,18 +192,67 @@ def audit_design_overlap(df: pd.DataFrame) -> DesignAudit:
     )
 
 
+def _validate_cov_matrix(
+    arr: np.ndarray | None,
+    names: tuple[str, ...] | list[str] | None,
+    *,
+    n_expected: int,
+    label: str,
+) -> tuple[np.ndarray | None, tuple[str, ...]]:
+    if arr is None:
+        return None, ()
+    mat = np.asarray(arr, dtype=np.float64)
+    if mat.ndim != 2 or mat.shape[0] != n_expected or mat.shape[1] == 0:
+        raise ValueError(
+            f"{label} must be a 2D array with shape ({n_expected}, n_cov > 0); got {mat.shape}."
+        )
+    if not np.all(np.isfinite(mat)):
+        raise ValueError(f"{label} contains non-finite (NaN/Inf) entries.")
+    if names is None:
+        out_names = tuple(f"{label}_{k}" for k in range(mat.shape[1]))
+    else:
+        out_names = tuple(str(c) for c in names)
+        if len(out_names) != mat.shape[1]:
+            raise ValueError(f"{label} names length ({len(out_names)}) != columns ({mat.shape[1]}).")
+    return mat, out_names
+
+
 def build_agent_design(
     df: pd.DataFrame,
     *,
     drop_fatal_errors: bool = True,
+    require_accuracy: bool = True,
+    X_cov: np.ndarray | None = None,
+    cov_names: tuple[str, ...] | list[str] | None = None,
+    X_dur_cov: np.ndarray | None = None,
+    dur_cov_names: tuple[str, ...] | list[str] | None = None,
 ) -> IndexedAgentDesign:
     """Build deterministic integer indices and centered covariates for Track A MIDAS."""
-    raw_audit = audit_design_overlap(df)
-    clean = validate_agent_trials(df, drop_fatal_errors=drop_fatal_errors)
+    raw_audit = audit_design_overlap(df, require_accuracy=require_accuracy)
+    validated_all = validate_agent_trials(df, drop_fatal_errors=False, require_accuracy=require_accuracy)
+    x_cov_all, c_names = _validate_cov_matrix(X_cov, cov_names, n_expected=len(validated_all), label="X_cov")
+    x_dur_all, d_names = _validate_cov_matrix(
+        X_dur_cov, dur_cov_names, n_expected=len(validated_all), label="X_dur_cov"
+    )
+
+    if drop_fatal_errors:
+        keep_mask = validated_all["fatal_error_from"].isna().to_numpy(dtype=bool)
+        clean = validated_all.loc[keep_mask].reset_index(drop=True)
+        x_cov_clean = x_cov_all[keep_mask] if x_cov_all is not None else None
+        x_dur_clean = x_dur_all[keep_mask] if x_dur_all is not None else None
+    else:
+        clean = validated_all.reset_index(drop=True)
+        x_cov_clean = x_cov_all
+        x_dur_clean = x_dur_all
+
     if len(clean) == 0:
         raise ValueError("Zero trials remaining after filtering.")
 
-    final_audit = audit_design_overlap(clean) if drop_fatal_errors and raw_audit.n_fatal_errors > 0 else raw_audit
+    final_audit = (
+        audit_design_overlap(clean, require_accuracy=require_accuracy)
+        if drop_fatal_errors and raw_audit.n_fatal_errors > 0
+        else raw_audit
+    )
 
     models = tuple(sorted(clean["model"].unique().tolist()))
     scaffolds = tuple(sorted(clean["scaffold"].unique().tolist()))
@@ -256,6 +309,10 @@ def build_agent_design(
         has_compute=has_compute,
         is_right_censored=is_cens,
         audit=final_audit,
+        X_cov=x_cov_clean,
+        cov_names=c_names,
+        X_dur_cov=x_dur_clean,
+        dur_cov_names=d_names,
     )
 
 

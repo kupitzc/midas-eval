@@ -18,7 +18,7 @@ from midas_eval.design import IndexedAgentDesign
 
 @dataclass(frozen=True)
 class AgentMidasConfig:
-    """Configuration for Track A hierarchical Bayesian MIDAS."""
+    """Configuration for Track A hierarchical Bayesian MIDAS (v0.2 opt-in extensions)."""
 
     include_compute_submodel: bool = True
     couple_model_effects: bool = True
@@ -27,8 +27,26 @@ class AgentMidasConfig:
     include_suite_effects: bool = True
     include_task_family_effects: bool = True
     include_task_effects: bool = True
-    use_binomial_aggregation: bool = True
+    use_binomial_aggregation: bool | None = None
+    store_trial_probs: bool | None = None
     lkj_eta: float = 2.0
+    include_accuracy_submodel: bool = True
+    include_covariates: bool = False
+    cov_prior_sd: float | tuple[float, ...] = 1.0
+    include_dur_covariates: bool = False
+    dur_cov_prior_sd: float | tuple[float, ...] = 1.0
+
+
+def _resolve_cov_prior_sd(sd_spec: float | tuple[float, ...], n_cov: int, label: str) -> float | np.ndarray:
+    if isinstance(sd_spec, (int, float)) and not isinstance(sd_spec, bool):
+        val = float(sd_spec)
+        if not np.isfinite(val) or val <= 0.0:
+            raise ValueError(f"{label} must be finite and > 0; got {sd_spec}.")
+        return val
+    arr = np.asarray(sd_spec, dtype=np.float64)
+    if arr.ndim != 1 or len(arr) != n_cov or not np.all(np.isfinite(arr)) or np.any(arr <= 0.0):
+        raise ValueError(f"{label} tuple must have length {n_cov} with strictly positive finite values.")
+    return arr
 
 
 def compute_naive_baselines(design: IndexedAgentDesign) -> pd.DataFrame:
@@ -99,22 +117,76 @@ def build_agent_midas_model(
         ) from exc
 
     cfg = config or AgentMidasConfig()
+    n_obs = len(design.model_idx)
+    use_acc = bool(cfg.include_accuracy_submodel)
     use_compute = cfg.include_compute_submodel and int(design.has_compute.sum()) > 0
-    couple_effects = use_compute and cfg.couple_model_effects
+    if not use_acc and not use_compute:
+        raise ValueError("At least one of accuracy or compute/duration submodel must be active.")
+    if use_acc and (design.y is None or not np.all((design.y == 0) | (design.y == 1))):
+        raise ValueError("include_accuracy_submodel=True requires binary design.y in {0, 1}.")
+    couple_effects = use_acc and use_compute and cfg.couple_model_effects
 
-    coords = {
+    use_cov = use_acc and cfg.include_covariates
+    if use_cov:
+        if design.X_cov is None or design.X_cov.ndim != 2 or design.X_cov.shape[0] != n_obs or design.X_cov.shape[1] == 0:
+            raise ValueError("include_covariates=True requires finite 2D design.X_cov with shape (n_obs, n_cov > 0).")
+        if not np.all(np.isfinite(design.X_cov)):
+            raise ValueError("design.X_cov contains non-finite values.")
+        cov_sd = _resolve_cov_prior_sd(cfg.cov_prior_sd, design.X_cov.shape[1], "cov_prior_sd")
+    else:
+        cov_sd = 1.0
+
+    use_dur_cov = use_compute and cfg.include_dur_covariates
+    if use_dur_cov:
+        if (
+            design.X_dur_cov is None
+            or design.X_dur_cov.ndim != 2
+            or design.X_dur_cov.shape[0] != n_obs
+            or design.X_dur_cov.shape[1] == 0
+        ):
+            raise ValueError(
+                "include_dur_covariates=True requires finite 2D design.X_dur_cov with shape (n_obs, n_dur_cov > 0)."
+            )
+        if not np.all(np.isfinite(design.X_dur_cov)):
+            raise ValueError("design.X_dur_cov contains non-finite values.")
+        dur_cov_sd = _resolve_cov_prior_sd(cfg.dur_cov_prior_sd, design.X_dur_cov.shape[1], "dur_cov_prior_sd")
+    else:
+        dur_cov_sd = 1.0
+
+    # Default to row-level Bernoulli when X_cov is active; preserve Binomial default when X_cov is absent.
+    use_binom = (not use_cov) if cfg.use_binomial_aggregation is None else bool(cfg.use_binomial_aggregation)
+    # Avoid materializing multi-GB per-trial deterministic `p_acc` arrays for large X_cov models unless requested;
+    # legacy X_cov=None row-level path preserves `p_acc` bit-for-bit identical to v0.1.1.
+    store_p_acc = (not use_cov) if cfg.store_trial_probs is None else bool(cfg.store_trial_probs)
+
+    coords: dict[str, object] = {
         "model": list(design.models),
         "scaffold": list(design.scaffolds),
         "suite": list(design.suites),
         "task_family": list(design.task_families),
         "task": list(design.tasks),
-        "trial": np.arange(len(design.y)),
+        "trial": np.arange(n_obs),
     }
+    if use_cov and design.X_cov is not None:
+        coords["cov"] = (
+            list(design.cov_names)
+            if len(design.cov_names) == design.X_cov.shape[1]
+            else [f"cov_{k}" for k in range(design.X_cov.shape[1])]
+        )
+    if use_dur_cov and design.X_dur_cov is not None:
+        coords["dur_cov"] = (
+            list(design.dur_cov_names)
+            if len(design.dur_cov_names) == design.X_dur_cov.shape[1]
+            else [f"dur_cov_{k}" for k in range(design.X_dur_cov.shape[1])]
+        )
+
+    h = design.log2_human_minutes_centered
 
     with pm.Model(coords=coords) as model:
         # Global intercepts & horizon slope baseline
-        mu_acc = pm.Normal("mu_acc", mu=0.0, sigma=1.5)
-        lambda_0 = pm.Normal("lambda_0", mu=-0.35, sigma=0.75)
+        if use_acc:
+            mu_acc = pm.Normal("mu_acc", mu=0.0, sigma=1.5)
+            lambda_0 = pm.Normal("lambda_0", mu=-0.35, sigma=0.75)
 
         if use_compute:
             obs_tok = design.log_compute[design.has_compute]
@@ -139,114 +211,151 @@ def build_agent_midas_model(
             theta_raw = model_eff[:, 0]
             psi_raw = model_eff[:, 1]
         else:
-            sigma_theta = pm.HalfNormal("sigma_theta", sigma=1.5)
-            z_theta = pm.Normal("z_theta", mu=0.0, sigma=1.0, dims="model")
-            theta_raw = z_theta * sigma_theta
+            if use_acc:
+                sigma_theta = pm.HalfNormal("sigma_theta", sigma=1.5)
+                z_theta = pm.Normal("z_theta", mu=0.0, sigma=1.0, dims="model")
+                theta_raw = z_theta * sigma_theta
             if use_compute:
                 sigma_psi = pm.HalfNormal("sigma_psi", sigma=1.5)
                 z_psi = pm.Normal("z_psi", mu=0.0, sigma=1.0, dims="model")
                 psi_raw = z_psi * sigma_psi
 
-        theta = pm.Deterministic("theta", theta_raw, dims="model")
-        theta_centered = pm.Deterministic("theta_centered", theta_raw - pt.mean(theta_raw), dims="model")
+        if use_acc:
+            theta = pm.Deterministic("theta", theta_raw, dims="model")
+            theta_centered = pm.Deterministic("theta_centered", theta_raw - pt.mean(theta_raw), dims="model")
         if use_compute:
             psi = pm.Deterministic("psi", psi_raw, dims="model")
             pm.Deterministic("psi_centered", psi_raw - pt.mean(psi_raw), dims="model")
 
-        # Model-specific horizon decay slopes (strictly positive via exp)
-        if cfg.include_model_horizon_slopes and len(design.models) > 1:
-            sigma_gamma = pm.HalfNormal("sigma_gamma", sigma=0.5)
-            z_gamma = pm.Normal("z_gamma", mu=0.0, sigma=1.0, dims="model")
-            gamma = pm.Deterministic("gamma", z_gamma * sigma_gamma, dims="model")
-        else:
-            gamma = pt.zeros(len(design.models))
+        if use_acc:
+            # Model-specific horizon decay slopes (strictly positive via exp)
+            if cfg.include_model_horizon_slopes and len(design.models) > 1:
+                sigma_gamma = pm.HalfNormal("sigma_gamma", sigma=0.5)
+                z_gamma = pm.Normal("z_gamma", mu=0.0, sigma=1.0, dims="model")
+                gamma = pm.Deterministic("gamma", z_gamma * sigma_gamma, dims="model")
+            else:
+                gamma = pt.zeros(len(design.models))
 
-        slope_model = pm.Deterministic("slope_model", pt.exp(lambda_0 + gamma), dims="model")
+            slope_model = pm.Deterministic("slope_model", pt.exp(lambda_0 + gamma), dims="model")
 
-        # Suite & scaffold zero-sum contrasts (explicit identifiability constraints)
-        if cfg.include_suite_effects and len(design.suites) > 1:
-            alpha_acc_suite = pm.ZeroSumNormal("alpha_acc_suite", sigma=1.0, dims="suite")
-        else:
-            alpha_acc_suite = pt.zeros(len(design.suites))
+            # Suite & scaffold zero-sum contrasts (explicit identifiability constraints)
+            if cfg.include_suite_effects and len(design.suites) > 1:
+                alpha_acc_suite = pm.ZeroSumNormal("alpha_acc_suite", sigma=1.0, dims="suite")
+            else:
+                alpha_acc_suite = pt.zeros(len(design.suites))
 
-        if cfg.include_scaffold_effects and len(design.scaffolds) > 1:
-            beta_acc_scaffold = pm.ZeroSumNormal("beta_acc_scaffold", sigma=1.0, dims="scaffold")
-        else:
-            beta_acc_scaffold = pt.zeros(len(design.scaffolds))
+            if cfg.include_scaffold_effects and len(design.scaffolds) > 1:
+                beta_acc_scaffold = pm.ZeroSumNormal("beta_acc_scaffold", sigma=1.0, dims="scaffold")
+            else:
+                beta_acc_scaffold = pt.zeros(len(design.scaffolds))
 
-        # Hierarchical task-family and task-level accuracy residuals (non-centered)
-        if cfg.include_task_family_effects and len(design.task_families) > 1:
-            sigma_fam_acc = pm.HalfNormal("sigma_fam_acc", sigma=1.0)
-            z_fam_acc = pm.Normal("z_fam_acc", mu=0.0, sigma=1.0, dims="task_family")
-            u_fam_acc = pm.Deterministic("u_fam_acc", z_fam_acc * sigma_fam_acc, dims="task_family")
-        else:
-            u_fam_acc = pt.zeros(len(design.task_families))
+            # Hierarchical task-family and task-level accuracy residuals (non-centered)
+            if cfg.include_task_family_effects and len(design.task_families) > 1:
+                sigma_fam_acc = pm.HalfNormal("sigma_fam_acc", sigma=1.0)
+                z_fam_acc = pm.Normal("z_fam_acc", mu=0.0, sigma=1.0, dims="task_family")
+                u_fam_acc = pm.Deterministic("u_fam_acc", z_fam_acc * sigma_fam_acc, dims="task_family")
+            else:
+                u_fam_acc = pt.zeros(len(design.task_families))
 
-        if cfg.include_task_effects and len(design.tasks) > 1:
-            sigma_task_acc = pm.HalfNormal("sigma_task_acc", sigma=1.0)
-            z_task_acc = pm.Normal("z_task_acc", mu=0.0, sigma=1.0, dims="task")
-            v_task_acc = pm.Deterministic("v_task_acc", z_task_acc * sigma_task_acc, dims="task")
-        else:
-            v_task_acc = pt.zeros(len(design.tasks))
+            if cfg.include_task_effects and len(design.tasks) > 1:
+                sigma_task_acc = pm.HalfNormal("sigma_task_acc", sigma=1.0)
+                z_task_acc = pm.Normal("z_task_acc", mu=0.0, sigma=1.0, dims="task")
+                v_task_acc = pm.Deterministic("v_task_acc", z_task_acc * sigma_task_acc, dims="task")
+            else:
+                v_task_acc = pt.zeros(len(design.tasks))
 
-        # Accuracy linear predictor & exact Bernoulli / sufficient-Binomial likelihood
-        h = design.log2_human_minutes_centered
-        if cfg.use_binomial_aggregation:
-            cell_df = pd.DataFrame(
-                {
-                    "m": design.model_idx,
-                    "s": design.scaffold_idx if cfg.include_scaffold_effects else np.zeros_like(design.scaffold_idx),
-                    "e": design.suite_idx,
-                    "f": design.family_idx,
-                    "t": design.task_idx,
-                    "h": h,
-                    "y": design.y,
-                }
-            )
-            agg = (
-                cell_df.groupby(["m", "s", "e", "f", "t"], sort=False, as_index=False)
-                .agg(h=("h", "first"), n=("y", "size"), k=("y", "sum"))
-            )
-            eta_cell = (
-                mu_acc
-                + theta[agg["m"].to_numpy(dtype=int)]
-                - slope_model[agg["m"].to_numpy(dtype=int)] * agg["h"].to_numpy(dtype=float)
-                + alpha_acc_suite[agg["e"].to_numpy(dtype=int)]
-                + beta_acc_scaffold[agg["s"].to_numpy(dtype=int)]
-                + u_fam_acc[agg["f"].to_numpy(dtype=int)]
-                + v_task_acc[agg["t"].to_numpy(dtype=int)]
-            )
-            p_cell = pm.math.sigmoid(eta_cell)
-            pm.Binomial(
-                "y_obs",
-                n=agg["n"].to_numpy(dtype=int),
-                p=p_cell,
-                observed=agg["k"].to_numpy(dtype=int),
-            )
-        else:
-            eta_acc = (
-                mu_acc
-                + theta[design.model_idx]
-                - slope_model[design.model_idx] * h
-                + alpha_acc_suite[design.suite_idx]
-                + beta_acc_scaffold[design.scaffold_idx]
-                + u_fam_acc[design.family_idx]
-                + v_task_acc[design.task_idx]
-            )
-            p_acc = pm.Deterministic("p_acc", pm.math.sigmoid(eta_acc), dims="trial")
-            pm.Bernoulli("y_obs", p=p_acc, observed=design.y, dims="trial")
+            beta_cov = pm.Normal("beta_cov", mu=0.0, sigma=cov_sd, dims="cov") if use_cov else None
 
-        # Derived estimand: suite/scaffold-marginalized 50% time horizon in minutes
-        log2_h50 = design.log2_human_minutes_mean + (mu_acc + theta) / slope_model
-        pm.Deterministic("log2_h50", log2_h50, dims="model")
-        pm.Deterministic("h50_minutes", pt.power(2.0, log2_h50), dims="model")
+            # Accuracy linear predictor & exact Bernoulli / sufficient-Binomial likelihood
+            if use_binom:
+                cell_df = pd.DataFrame(
+                    {
+                        "m": design.model_idx,
+                        "s": design.scaffold_idx if cfg.include_scaffold_effects else np.zeros_like(design.scaffold_idx),
+                        "e": design.suite_idx,
+                        "f": design.family_idx,
+                        "t": design.task_idx,
+                        "h": h,
+                        "y": design.y,
+                    }
+                )
+                if use_cov and design.X_cov is not None:
+                    # Verify X_cov is constant within every grouped cell before allowing Binomial compression
+                    for k in range(design.X_cov.shape[1]):
+                        cell_df[f"_cov_{k}"] = design.X_cov[:, k]
+                    grouped = cell_df.groupby(["m", "s", "e", "f", "t"], sort=False)
+                    for k in range(design.X_cov.shape[1]):
+                        span = grouped[f"_cov_{k}"].max() - grouped[f"_cov_{k}"].min()
+                        if float(span.max()) > 1e-12:
+                            raise ValueError(
+                                "use_binomial_aggregation=True is invalid when X_cov varies within grouped cells; "
+                                "use default use_binomial_aggregation=None or False for row-level Bernoulli."
+                            )
+                    agg_spec: dict[str, tuple[str, str]] = {"h": ("h", "first"), "n": ("y", "size"), "k": ("y", "sum")}
+                    for k in range(design.X_cov.shape[1]):
+                        agg_spec[f"_cov_{k}"] = (f"_cov_{k}", "first")
+                    agg = grouped.agg(**agg_spec).reset_index()
+                    x_cell = agg[[f"_cov_{k}" for k in range(design.X_cov.shape[1])]].to_numpy(dtype=np.float64)
+                else:
+                    agg = (
+                        cell_df.groupby(["m", "s", "e", "f", "t"], sort=False, as_index=False)
+                        .agg(h=("h", "first"), n=("y", "size"), k=("y", "sum"))
+                    )
+                    x_cell = None
 
-        # Compute submodel with exact right-censoring via normal log-CCDF
+                eta_cell = (
+                    mu_acc
+                    + theta[agg["m"].to_numpy(dtype=int)]
+                    - slope_model[agg["m"].to_numpy(dtype=int)] * agg["h"].to_numpy(dtype=float)
+                    + alpha_acc_suite[agg["e"].to_numpy(dtype=int)]
+                    + beta_acc_scaffold[agg["s"].to_numpy(dtype=int)]
+                    + u_fam_acc[agg["f"].to_numpy(dtype=int)]
+                    + v_task_acc[agg["t"].to_numpy(dtype=int)]
+                )
+                if beta_cov is not None and x_cell is not None:
+                    eta_cell = eta_cell + pt.dot(x_cell, beta_cov)
+                p_cell = pm.math.sigmoid(eta_cell)
+                pm.Binomial(
+                    "y_obs",
+                    n=agg["n"].to_numpy(dtype=int),
+                    p=p_cell,
+                    observed=agg["k"].to_numpy(dtype=int),
+                )
+            else:
+                eta_acc = (
+                    mu_acc
+                    + theta[design.model_idx]
+                    - slope_model[design.model_idx] * h
+                    + alpha_acc_suite[design.suite_idx]
+                    + beta_acc_scaffold[design.scaffold_idx]
+                    + u_fam_acc[design.family_idx]
+                    + v_task_acc[design.task_idx]
+                )
+                if beta_cov is not None and design.X_cov is not None:
+                    eta_acc = eta_acc + pt.dot(design.X_cov, beta_cov)
+                if store_p_acc:
+                    p_acc = pm.Deterministic("p_acc", pm.math.sigmoid(eta_acc), dims="trial")
+                    pm.Bernoulli("y_obs", p=p_acc, observed=design.y, dims="trial")
+                else:
+                    pm.Bernoulli("y_obs", p=pm.math.sigmoid(eta_acc), observed=design.y, dims="trial")
+
+            # Derived estimand: suite/scaffold-marginalized 50% time horizon in minutes
+            log2_h50 = design.log2_human_minutes_mean + (mu_acc + theta) / slope_model
+            pm.Deterministic("log2_h50", log2_h50, dims="model")
+            pm.Deterministic("h50_minutes", pt.power(2.0, log2_h50), dims="model")
+            _ = theta_centered
+
+        # Compute / duration submodel with exact right-censoring via normal log-CCDF
         if use_compute:
-            kappa_0 = pm.Normal("kappa_0", mu=0.35, sigma=0.5)
-            sigma_kappa = pm.HalfNormal("sigma_kappa", sigma=0.3)
-            z_kappa = pm.Normal("z_kappa", mu=0.0, sigma=1.0, dims="model")
-            kappa_model = pm.Deterministic("kappa_model", kappa_0 + z_kappa * sigma_kappa, dims="model")
+            # Preserve exact legacy graph on joint accuracy+compute path; gate kappa_* on new duration-only path.
+            include_kappa_tok = use_acc or cfg.include_model_horizon_slopes
+            if include_kappa_tok:
+                kappa_0 = pm.Normal("kappa_0", mu=0.35, sigma=0.5)
+                sigma_kappa = pm.HalfNormal("sigma_kappa", sigma=0.3)
+                z_kappa = pm.Normal("z_kappa", mu=0.0, sigma=1.0, dims="model")
+                kappa_model = pm.Deterministic("kappa_model", kappa_0 + z_kappa * sigma_kappa, dims="model")
+            else:
+                kappa_model = None
 
             if cfg.include_suite_effects and len(design.suites) > 1:
                 alpha_tok_suite = pm.ZeroSumNormal("alpha_tok_suite", sigma=1.0, dims="suite")
@@ -272,15 +381,21 @@ def build_agent_midas_model(
             else:
                 v_task_tok = pt.zeros(len(design.tasks))
 
+            beta_dur_cov = pm.Normal("beta_dur_cov", mu=0.0, sigma=dur_cov_sd, dims="dur_cov") if use_dur_cov else None
+
             mu_tok_trial = (
                 mu_tok
                 + psi[design.model_idx]
-                + kappa_model[design.model_idx] * h
                 + alpha_tok_suite[design.suite_idx]
                 + beta_tok_scaffold[design.scaffold_idx]
                 + u_fam_tok[design.family_idx]
                 + v_task_tok[design.task_idx]
             )
+            if kappa_model is not None:
+                mu_tok_trial = mu_tok_trial + kappa_model[design.model_idx] * h
+            if beta_dur_cov is not None and design.X_dur_cov is not None:
+                mu_tok_trial = mu_tok_trial + pt.dot(design.X_dur_cov, beta_dur_cov)
+
             uncens_idx = np.flatnonzero(design.has_compute & (~design.is_right_censored))
             cens_idx = np.flatnonzero(design.has_compute & design.is_right_censored)
 
@@ -299,9 +414,6 @@ def build_agent_midas_model(
                     "log_compute_right_cens",
                     pm.logccdf(right_cens_dist, design.log_compute_cap[cens_idx]),
                 )
-
-        # Keep reference to theta_centered to satisfy linter & expose directly in posterior
-        _ = theta_centered
 
     return model
 
@@ -469,6 +581,9 @@ def _compute_trial_success_probs(idata, design: IndexedAgentDesign, max_draws: i
     if "v_task_acc" in post:
         v_task = post["v_task_acc"].values.reshape(-1, len(design.tasks))[idx_draw]
         eta = eta + v_task[:, design.task_idx]
+    if "beta_cov" in post and design.X_cov is not None:
+        b_cov = post["beta_cov"].values.reshape(-1, design.X_cov.shape[1])[idx_draw]
+        eta = eta + b_cov @ design.X_cov.T
     return expit(eta)
 
 
@@ -486,13 +601,11 @@ def _compute_trial_log_tokens_mu(
     mu_t = mu_tok[idx_draw, None]
     sigma_t = post["sigma_tok"].values.reshape(-1)[idx_draw]
     psi = post["psi"].values.reshape(-1, len(design.models))[idx_draw]
-    kappa = post["kappa_model"].values.reshape(-1, len(design.models))[idx_draw]
 
-    mu_trial = (
-        mu_t
-        + psi[:, design.model_idx]
-        + kappa[:, design.model_idx] * design.log2_human_minutes_centered[None, :]
-    )
+    mu_trial = mu_t + psi[:, design.model_idx]
+    if "kappa_model" in post:
+        kappa = post["kappa_model"].values.reshape(-1, len(design.models))[idx_draw]
+        mu_trial = mu_trial + kappa[:, design.model_idx] * design.log2_human_minutes_centered[None, :]
     if "alpha_tok_suite" in post:
         alpha = post["alpha_tok_suite"].values.reshape(-1, len(design.suites))[idx_draw]
         mu_trial = mu_trial + alpha[:, design.suite_idx]
@@ -505,6 +618,9 @@ def _compute_trial_log_tokens_mu(
     if "v_task_tok" in post:
         v_task = post["v_task_tok"].values.reshape(-1, len(design.tasks))[idx_draw]
         mu_trial = mu_trial + v_task[:, design.task_idx]
+    if "beta_dur_cov" in post and design.X_dur_cov is not None:
+        b_dur = post["beta_dur_cov"].values.reshape(-1, design.X_dur_cov.shape[1])[idx_draw]
+        mu_trial = mu_trial + b_dur @ design.X_dur_cov.T
     return mu_trial, sigma_t
 
 

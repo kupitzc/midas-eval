@@ -34,17 +34,26 @@ CANONICAL_AGENT_COLUMNS = (
 )
 
 
-def validate_agent_trials(df: pd.DataFrame, *, drop_fatal_errors: bool = False) -> pd.DataFrame:
+def validate_agent_trials(
+    df: pd.DataFrame,
+    *,
+    drop_fatal_errors: bool = False,
+    require_accuracy: bool = True,
+) -> pd.DataFrame:
     """Validate and standardize a trial-level AI agent evaluation table.
 
     Parameters
     ----------
     df:
         Input DataFrame containing at minimum model, scaffold, suite, task_family,
-        task_id, human_minutes, and score_binarized.
+        task_id, human_minutes, and (when ``require_accuracy=True``) score_binarized.
     drop_fatal_errors:
         If True, filter out rows with a non-null ``fatal_error_from`` value.
         Default False preserves infrastructure failures so audit reports stay explicit.
+    require_accuracy:
+        If True (default), require strictly binary ``score_binarized in {0, 1}``.
+        Set False for duration-only survival tables (e.g. DAIRA-20 U6) so no artificial
+        binary outcome column is fabricated.
     """
     required = {
         "model",
@@ -53,8 +62,9 @@ def validate_agent_trials(df: pd.DataFrame, *, drop_fatal_errors: bool = False) 
         "task_family",
         "task_id",
         "human_minutes",
-        "score_binarized",
     }
+    if require_accuracy:
+        required.add("score_binarized")
     missing = required - set(df.columns)
     if missing:
         raise ValueError(f"Agent trial DataFrame is missing required columns: {sorted(missing)}")
@@ -68,15 +78,21 @@ def validate_agent_trials(df: pd.DataFrame, *, drop_fatal_errors: bool = False) 
         out[col] = out[col].fillna("unknown").astype(str)
 
     out["human_minutes"] = pd.to_numeric(out["human_minutes"], errors="coerce")
-    out["score_binarized"] = pd.to_numeric(out["score_binarized"], errors="coerce")
 
     if (out["human_minutes"] <= 0).any() or out["human_minutes"].isna().any():
         raise ValueError("All rows must have strictly positive finite `human_minutes`.")
 
-    valid_scores = out["score_binarized"].isin([0, 1])
-    if not valid_scores.all():
-        raise ValueError("`score_binarized` must contain only 0 or 1 values.")
-    out["score_binarized"] = out["score_binarized"].astype(int)
+    if require_accuracy:
+        out["score_binarized"] = pd.to_numeric(out["score_binarized"], errors="coerce")
+        valid_scores = out["score_binarized"].isin([0, 1])
+        if not valid_scores.all():
+            raise ValueError("`score_binarized` must contain only 0 or 1 values.")
+        out["score_binarized"] = out["score_binarized"].astype(int)
+    elif "score_binarized" not in out.columns:
+        out["score_binarized"] = -1
+    else:
+        sb = pd.to_numeric(out["score_binarized"], errors="coerce")
+        out["score_binarized"] = sb.fillna(-1).astype(int)
 
     for opt_num in ("tokens_count", "elapsed_seconds", "time_limit_seconds", "compute_value", "compute_cap"):
         if opt_num not in out.columns:
