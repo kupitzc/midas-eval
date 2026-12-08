@@ -24,6 +24,7 @@ from midas_eval.models.marginalization import (
     gaussian_intercept_marginal_logp_pytensor,
     gh_binary_intercept_marginal_logp_numpy,
     gh_binary_intercept_marginal_logp_pytensor,
+    predict_censored_normal_group_marginal_lpd,
     predict_gh_binary_posterior_probs,
     sample_gaussian_group_intercepts_posterior,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "gaussian_intercept_marginal_logp_pytensor",
     "gh_binary_intercept_marginal_logp_numpy",
     "gh_binary_intercept_marginal_logp_pytensor",
+    "predict_censored_normal_group_marginal_lpd",
     "predict_gh_binary_posterior_probs",
     "sample_gaussian_group_intercepts_posterior",
     "summarize_agent_posteriors",

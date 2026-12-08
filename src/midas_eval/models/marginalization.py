@@ -699,6 +699,140 @@ def predict_gh_binary_posterior_probs(
     return probs_sum / float(n_draws)
 
 
+def predict_censored_normal_group_marginal_lpd(
+    z_train_uncens: np.ndarray,
+    mu_train_uncens_draws: np.ndarray,
+    g_train_uncens: np.ndarray,
+    c_train_cens: np.ndarray,
+    mu_train_cens_draws: np.ndarray,
+    g_train_cens: np.ndarray,
+    y_test_log: np.ndarray,
+    is_cens_test: np.ndarray,
+    mu_test_draws: np.ndarray,
+    g_test: np.ndarray,
+    n_groups: int,
+    sigma_b_draws: np.ndarray,
+    sigma_eps_draws: np.ndarray,
+    *,
+    n_nodes: int = 31,
+    include_log_jacobian: bool = True,
+) -> np.ndarray:
+    """Marginal posterior predictive log-density per test row for marginalized right-censored Normal/LogNormal.
+
+    Integrates out conditionally independent scalar group intercepts ``b_g ~ Normal(0, sigma_b)``:
+    - Unseen test groups (``g_test < 0`` or zero training observations) and purely uncensored
+      training groups use the **exact closed-form** conjugate Gaussian predictive distribution
+      ``Normal(mu_test + b_hat_g, sqrt(sigma_eps^2 + v_g))`` (zero quadrature error).
+    - Mixed uncensored + right-censored training groups weight conjugate-centered Gauss-Hermite
+      nodes by their exact training survival likelihood ``prod_j logsf(c_j | mu_j + b_{g,k}, sigma_eps)``.
+    - Returns per-test-observation ``lpd_i = log(mean_s p(y_i | D_train, theta^{(s)}))``; when
+      ``include_log_jacobian=True`` (default), uncensored observations include ``-y_test_log``
+      to yield exact original-scale LogNormal predictive density matching ``U6`` scoring.
+    """
+    from scipy import stats
+
+    z_u = np.asarray(z_train_uncens, dtype=np.float64)
+    mu_u = np.asarray(mu_train_uncens_draws, dtype=np.float64)
+    g_u = np.asarray(g_train_uncens, dtype=np.int64)
+    c_c = np.asarray(c_train_cens, dtype=np.float64)
+    mu_c = np.asarray(mu_train_cens_draws, dtype=np.float64)
+    g_c = np.asarray(g_train_cens, dtype=np.int64)
+    y_te = np.asarray(y_test_log, dtype=np.float64)
+    cens_te = np.asarray(is_cens_test, dtype=bool)
+    mu_te = np.asarray(mu_test_draws, dtype=np.float64)
+    g_te = np.asarray(g_test, dtype=np.int64)
+    sb = np.asarray(sigma_b_draws, dtype=np.float64)
+    se = np.asarray(sigma_eps_draws, dtype=np.float64)
+
+    n_draws = mu_te.shape[0]
+    n_test = len(y_te)
+    if mu_te.shape != (n_draws, n_test):
+        raise ValueError(f"mu_test_draws shape {mu_te.shape} incompatible with len(y_test_log)={n_test}.")
+
+    n_u_g = np.bincount(g_u, minlength=n_groups).astype(np.float64) if len(g_u) > 0 else np.zeros(n_groups)
+    has_cens_g = np.zeros(n_groups, dtype=bool)
+    if len(g_c) > 0:
+        has_cens_g[g_c] = True
+
+    u_nodes, log_w = gauss_hermite_standard_normal_rule(n_nodes)
+    k_nodes = len(u_nodes)
+
+    in_range = (g_te >= 0) & (g_te < n_groups)
+    is_mixed_te = np.zeros(n_test, dtype=bool)
+    is_mixed_te[in_range] = has_cens_g[g_te[in_range]]
+    closed_te_idx = np.flatnonzero(~is_mixed_te)
+    mixed_te_idx = np.flatnonzero(is_mixed_te)
+
+    # Pre-index mixed training censored groups
+    mixed_groups = np.flatnonzero(has_cens_g)
+    mg_remap = np.full(n_groups, -1, dtype=np.int64)
+    mg_remap[mixed_groups] = np.arange(len(mixed_groups), dtype=np.int64)
+    g_c_mg = mg_remap[g_c] if len(g_c) > 0 else np.zeros(0, dtype=np.int64)
+    g_te_mg = mg_remap[g_te[mixed_te_idx]] if len(mixed_te_idx) > 0 else np.zeros(0, dtype=np.int64)
+
+    log_lik_draws = np.empty((n_draws, n_test), dtype=np.float64)
+    jac_te = np.where((~cens_te) & include_log_jacobian, -y_te, 0.0)
+
+    for s in range(n_draws):
+        var_b = sb[s] * sb[s]
+        var_e = se[s] * se[s]
+
+        # Exact conjugate Gaussian posterior from uncensored training rows per group
+        r_sum_g = np.zeros(n_groups, dtype=np.float64)
+        if len(g_u) > 0:
+            np.add.at(r_sum_g, g_u, z_u - mu_u[s])
+        denom = var_e + n_u_g * var_b
+        b_hat_g = (var_b / denom) * r_sum_g
+        post_var_g = (var_e * var_b) / denom
+
+        # 1. Exact closed-form predictive for unseen + purely uncensored groups
+        if len(closed_te_idx) > 0:
+            g_sub = g_te[closed_te_idx]
+            valid = (g_sub >= 0) & (g_sub < n_groups)
+            mean_pred = mu_te[s, closed_te_idx].copy()
+            sd_pred = np.full(len(closed_te_idx), np.sqrt(var_e + var_b), dtype=np.float64)
+            if np.any(valid):
+                mean_pred[valid] += b_hat_g[g_sub[valid]]
+                sd_pred[valid] = np.sqrt(var_e + post_var_g[g_sub[valid]])
+            c_sub = cens_te[closed_te_idx]
+            y_sub = y_te[closed_te_idx]
+            ll_sub = np.empty(len(closed_te_idx), dtype=np.float64)
+            if np.any(~c_sub):
+                ll_sub[~c_sub] = stats.norm.logpdf(y_sub[~c_sub], loc=mean_pred[~c_sub], scale=sd_pred[~c_sub])
+            if np.any(c_sub):
+                ll_sub[c_sub] = stats.norm.logsf(y_sub[c_sub], loc=mean_pred[c_sub], scale=sd_pred[c_sub])
+            log_lik_draws[s, closed_te_idx] = ll_sub + jac_te[closed_te_idx]
+
+        # 2. Survival-weighted conjugate-centered GH predictive for mixed censored groups
+        if len(mixed_te_idx) > 0:
+            n_mg = len(mixed_groups)
+            b_hat_mg = b_hat_g[mixed_groups]
+            sd_post_mg = np.sqrt(np.maximum(post_var_g[mixed_groups], 0.0))
+            b_nodes_mg = b_hat_mg[:, None] + sd_post_mg[:, None] * u_nodes[None, :]  # (n_mg, K)
+
+            # Survival log-likelihood weights from training censored rows
+            mu_c_nk = mu_c[s, :, None] + b_nodes_mg[g_c_mg]
+            ll_c_nk = stats.norm.logsf(c_c[:, None], loc=mu_c_nk, scale=se[s])
+            group_surv = np.zeros((n_mg, k_nodes), dtype=np.float64)
+            np.add.at(group_surv, g_c_mg, ll_c_nk)
+            log_joint_mg = group_surv + log_w[None, :]
+            log_pi_mg = log_joint_mg - special.logsumexp(log_joint_mg, axis=1, keepdims=True)
+
+            # Evaluate test observations across the K nodes for their respective mixed group
+            mu_te_nk = mu_te[s, mixed_te_idx, None] + b_nodes_mg[g_te_mg]
+            y_sub = y_te[mixed_te_idx]
+            c_sub = cens_te[mixed_te_idx]
+            ll_te_nk = np.empty((len(mixed_te_idx), k_nodes), dtype=np.float64)
+            if np.any(~c_sub):
+                ll_te_nk[~c_sub] = stats.norm.logpdf(y_sub[~c_sub, None], loc=mu_te_nk[~c_sub], scale=se[s])
+            if np.any(c_sub):
+                ll_te_nk[c_sub] = stats.norm.logsf(y_sub[c_sub, None], loc=mu_te_nk[c_sub], scale=se[s])
+            ll_mix = special.logsumexp(log_pi_mg[g_te_mg] + ll_te_nk, axis=1)
+            log_lik_draws[s, mixed_te_idx] = ll_mix + jac_te[mixed_te_idx]
+
+    return special.logsumexp(log_lik_draws, axis=0) - np.log(float(n_draws))
+
+
 def exact_1d_binary_marginal_logp_quad(
     y_group: np.ndarray,
     eta_group: np.ndarray,

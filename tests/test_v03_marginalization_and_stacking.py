@@ -18,6 +18,7 @@ from midas_eval.models.marginalization import (
     gh_binary_intercept_marginal_logp_numpy,
     gh_binary_intercept_marginal_logp_pytensor,
     gh_censored_normal_intercept_marginal_logp_pytensor,
+    predict_censored_normal_group_marginal_lpd,
     sample_gaussian_group_intercepts_posterior,
 )
 from midas_eval.models.residual_stacking import (
@@ -434,3 +435,123 @@ def test_nutpie_compiles_marginalized_models_and_residual_stacking_matches_mcse(
     )
     assert "unseen (0)" in set(bucket_df["bucket"])
     assert "overall" in set(bucket_df["bucket"])
+
+
+def test_censored_normal_marginal_prediction_recovery_matches_explicit_nuts() -> None:
+    """Verify marginalized survival-weighted prediction recovery matches explicit NUTS on mixed/unseen groups."""
+    pm = pytest.importorskip("pymc")
+    import nutpie
+
+    rng = np.random.default_rng(20261215)
+    n_groups = 12
+    b_true = rng.normal(0.0, 0.75, size=n_groups + 3)  # last 3 are unseen test groups
+    sigma_eps_true = 0.50
+
+    # Training: groups 0..5 purely uncensored, groups 6..11 mixed uncensored + right-censored
+    z_u_list, g_u_list, c_c_list, g_c_list = [], [], [], []
+    for g in range(n_groups):
+        n_g = 6
+        z_draws = rng.normal(2.0 + b_true[g], sigma_eps_true, size=n_g)
+        if g >= 6:
+            cap = 2.0 + b_true[g] + 0.35
+            for z in z_draws:
+                if z > cap:
+                    c_c_list.append(cap)
+                    g_c_list.append(g)
+                else:
+                    z_u_list.append(z)
+                    g_u_list.append(g)
+        else:
+            z_u_list.extend(z_draws.tolist())
+            g_u_list.extend([g] * n_g)
+
+    z_u = np.asarray(z_u_list, dtype=np.float64)
+    g_u = np.asarray(g_u_list, dtype=np.int64)
+    c_c = np.asarray(c_c_list, dtype=np.float64)
+    g_c = np.asarray(g_c_list, dtype=np.int64)
+
+    # Test set: uncensored + censored rows spanning purely-uncensored, mixed-censored, and unseen (-1) groups
+    g_te = np.array([0, 2, 6, 8, 10, -1, -1, 7, 9, -1], dtype=np.int64)
+    b_te = np.array([b_true[g if g >= 0 else n_groups + i % 3] for i, g in enumerate(g_te)])
+    y_te = rng.normal(2.0 + b_te, sigma_eps_true)
+    cens_te = np.array([False, True, False, True, False, False, True, True, False, True], dtype=bool)
+    y_te = np.where(cens_te, 2.0 + b_te + 0.25, y_te)
+
+    # 1. Explicit NUTS model (identical priors)
+    with pm.Model() as m_expl:
+        mu = pm.Normal("mu", mu=2.0, sigma=1.5)
+        sb = pm.HalfNormal("sb", sigma=1.0)
+        se = pm.HalfNormal("se", sigma=1.0)
+        zb = pm.Normal("zb", mu=0.0, sigma=1.0, shape=n_groups)
+        b = pm.Deterministic("b", zb * sb)
+        pm.Normal("u_obs", mu=mu + b[g_u], sigma=se, observed=z_u)
+        pm.Potential("c_obs", pm.logccdf(pm.Normal.dist(mu=mu + b[g_c], sigma=se), c_c))
+
+    id_e = nutpie.sample(nutpie.compile_pymc_model(m_expl), draws=400, tune=400, chains=2, seed=101, progress_bar=False)
+    mu_e = np.asarray(id_e.posterior["mu"].values).reshape(-1)
+    sb_e = np.asarray(id_e.posterior["sb"].values).reshape(-1)
+    se_e = np.asarray(id_e.posterior["se"].values).reshape(-1)
+    b_e = np.asarray(id_e.posterior["b"].values).reshape(-1, n_groups)
+
+    # Explicit MCMC test lpd
+    ll_e = np.empty((len(mu_e), len(y_te)), dtype=np.float64)
+    rng_p = np.random.default_rng(77)
+    for s in range(len(mu_e)):
+        b_s = np.where(g_te >= 0, b_e[s, np.maximum(g_te, 0)], rng_p.normal(0.0, sb_e[s], size=len(y_te)))
+        loc_s = mu_e[s] + b_s
+        ll_e[s] = np.where(
+            cens_te,
+            stats.norm.logsf(y_te, loc=loc_s, scale=se_e[s]),
+            stats.norm.logpdf(y_te, loc=loc_s, scale=se_e[s]) - y_te,
+        )
+    lpd_expl = special.logsumexp(ll_e, axis=0) - np.log(float(len(mu_e)))
+
+    # 2. Marginalized NUTS model (exact closed-form + conjugate-centered GH, identical priors)
+    import pytensor.tensor as pt
+
+    with pm.Model() as m_marg:
+        mu = pm.Normal("mu", mu=2.0, sigma=1.5)
+        sb = pm.HalfNormal("sb", sigma=1.0)
+        se = pm.HalfNormal("se", sigma=1.0)
+        pm.Potential(
+            "marg_obs",
+            gh_censored_normal_intercept_marginal_logp_pytensor(
+                z_uncens=z_u,
+                mu_uncens=pt.ones(len(z_u)) * mu,
+                g_uncens=g_u,
+                c_cens=c_c,
+                mu_cens=pt.ones(len(c_c)) * mu,
+                g_cens=g_c,
+                n_groups=n_groups,
+                sigma_b=sb,
+                sigma_eps=se,
+                n_nodes=31,
+            ),
+        )
+
+    id_m = nutpie.sample(nutpie.compile_pymc_model(m_marg), draws=400, tune=400, chains=2, seed=101, progress_bar=False)
+    mu_m = np.asarray(id_m.posterior["mu"].values).reshape(-1)
+    sb_m = np.asarray(id_m.posterior["sb"].values).reshape(-1)
+    se_m = np.asarray(id_m.posterior["se"].values).reshape(-1)
+
+    lpd_marg = predict_censored_normal_group_marginal_lpd(
+        z_train_uncens=z_u,
+        mu_train_uncens_draws=np.broadcast_to(mu_m[:, None], (len(mu_m), len(z_u))),
+        g_train_uncens=g_u,
+        c_train_cens=c_c,
+        mu_train_cens_draws=np.broadcast_to(mu_m[:, None], (len(mu_m), len(c_c))),
+        g_train_cens=g_c,
+        y_test_log=y_te,
+        is_cens_test=cens_te,
+        mu_test_draws=np.broadcast_to(mu_m[:, None], (len(mu_m), len(y_te))),
+        g_test=g_te,
+        n_groups=n_groups,
+        sigma_b_draws=sb_m,
+        sigma_eps_draws=se_m,
+        n_nodes=31,
+        include_log_jacobian=True,
+    )
+    assert np.all(np.isfinite(lpd_marg))
+    assert float(np.max(np.abs(lpd_marg - lpd_expl))) < 0.08
+    assert abs(float(np.mean(lpd_marg)) - float(np.mean(lpd_expl))) < 0.03
+

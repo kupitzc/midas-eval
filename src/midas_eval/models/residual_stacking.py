@@ -133,6 +133,7 @@ def build_residual_stacking_model(
     logit_offset_train: np.ndarray,
     *,
     marginalize_groups: bool = True,
+    centered_groups: bool = False,
     n_gh_nodes: int = 31,
     include_residual_intercept: bool = True,
     sigma_alpha_prior_sd: float = 1.5,
@@ -165,6 +166,9 @@ def build_residual_stacking_model(
                     n_nodes=n_gh_nodes,
                 ),
             )
+        elif centered_groups:
+            alpha = pm.Normal("alpha", mu=0.0, sigma=sigma_alpha, dims="group")
+            pm.Bernoulli("y_obs", logit_p=eta_fixed + alpha[g_arr], observed=y_arr)
         else:
             z_alpha = pm.Normal("z_alpha", mu=0.0, sigma=1.0, dims="group")
             alpha = pm.Deterministic("alpha", z_alpha * sigma_alpha, dims="group")
@@ -185,6 +189,8 @@ class ResidualStackingFit:
     min_ess_bulk: float
     divergences: int
     marginalize_groups: bool
+    min_ess_tail: float = 0.0
+    validity_pass: bool = False
 
 
 def fit_and_predict_residual_stacking(
@@ -196,6 +202,7 @@ def fit_and_predict_residual_stacking(
     logit_offset_test: np.ndarray,
     *,
     marginalize_groups: bool = True,
+    centered_groups: bool = False,
     n_gh_nodes: int = 31,
     include_residual_intercept: bool = True,
     sigma_alpha_prior_sd: float = 1.5,
@@ -217,6 +224,7 @@ def fit_and_predict_residual_stacking(
         n_groups=n_groups,
         logit_offset_train=logit_offset_train,
         marginalize_groups=marginalize_groups,
+        centered_groups=centered_groups,
         n_gh_nodes=n_gh_nodes,
         include_residual_intercept=include_residual_intercept,
         sigma_alpha_prior_sd=sigma_alpha_prior_sd,
@@ -246,9 +254,17 @@ def fit_and_predict_residual_stacking(
     if not marginalize_groups:
         headline_vars.append("alpha")
     summary = az.summary(idata, var_names=headline_vars)
-    max_rhat = float(np.nanmax(summary["r_hat"].to_numpy(dtype=float)))
-    min_ess = float(np.nanmin(summary["ess_bulk"].to_numpy(dtype=float)))
+    rhat_arr = summary["r_hat"].to_numpy(dtype=float)
+    ess_b_arr = summary["ess_bulk"].to_numpy(dtype=float)
+    ess_t_arr = summary["ess_tail"].to_numpy(dtype=float)
+    finite_ok = bool(np.all(np.isfinite(rhat_arr)) and np.all(np.isfinite(ess_b_arr)) and np.all(np.isfinite(ess_t_arr)))
+    max_rhat = float(np.nanmax(rhat_arr)) if len(rhat_arr) else float("nan")
+    min_ess = float(np.nanmin(ess_b_arr)) if len(ess_b_arr) else float("nan")
+    min_ess_tail = float(np.nanmin(ess_t_arr)) if len(ess_t_arr) else float("nan")
     divergences = int(np.asarray(idata.sample_stats["diverging"].values).sum())
+    validity_pass = bool(
+        finite_ok and max_rhat <= 1.02 and min_ess >= 200.0 and min_ess_tail >= 200.0 and divergences == 0
+    )
 
     sigma_draws = np.asarray(idata.posterior["sigma_alpha"].values, dtype=np.float64).reshape(-1)
     if include_residual_intercept:
@@ -303,6 +319,8 @@ def fit_and_predict_residual_stacking(
         min_ess_bulk=min_ess,
         divergences=divergences,
         marginalize_groups=marginalize_groups,
+        min_ess_tail=min_ess_tail,
+        validity_pass=validity_pass,
     )
 
 
