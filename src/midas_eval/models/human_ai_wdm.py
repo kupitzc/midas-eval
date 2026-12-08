@@ -1,22 +1,25 @@
-"""Track B: Hierarchical Wiener Diffusion MIDAS for Human-AI Decision-Making.
+"""Hierarchical Wiener Diffusion MIDAS for Human-AI Decision-Making.
 
-Directly transfers Kupitz (2020, Ch. 4) hierarchical Wiener Diffusion Model MIDAS
-to multi-experiment human-AI advice studies recording binary choice, reaction time,
-stimulus ground truth, and AI recommendation condition.
+Data -> Artifact Seam (Stage 2: Choice + RT Trials -> Cognitive Process Decomposition)
+--------------------------------------------------------------------------------------
+Why this file exists:
+    In human-AI teaming studies, raw accuracy and mean RT cannot distinguish
+    whether AI advice genuinely sharpens human evidence accumulation, triggers
+    pre-trial automation bias, lowers response caution (complacency), or adds
+    reading/parsing overhead. Adapting the hierarchical Wiener diffusion
+    architecture of Kupitz (2020, Ch. 4), this module decomposes trial-level
+    choice and reaction-time distributions into five mechanistic parameters:
+      - ``alpha``: boundary separation (response caution; drops under complacency)
+      - ``beta``: starting-point bias toward AI advice (pre-evidence bias)
+      - ``tau``: non-decision time (perceptual + reading/motor overhead)
+      - ``delta_signal``: stimulus-driven drift rate (genuine augmentation)
+      - ``lambda_advice``: additive drift-criterion shift toward AI advice
 
-Mechanistic parameter decomposition:
-  - alpha:        boundary separation (response caution; drops under AI complacency)
-  - beta:         starting-point bias toward AI advice (pre-evidence automation bias)
-  - tau:          non-decision time (perceptual + reading/parsing overhead of AI advice)
-  - delta_signal: true stimulus-driven drift rate (genuine human-AI augmentation)
-  - lambda_advice: evidence-accumulation drift shift toward AI advice (direct analog
-                   of Kupitz 2020 Ch. 4 spatial-congruency drift criterion shift)
-
-Includes BOTH:
-  1. Adaptive scalar Navarro & Fuss (2009) log-density (`wiener_fpt_logpdf`)
-  2. Auto-differentiable pure-PyTensor Navarro & Fuss (2009) log-density
-     (`pytensor_wiener_fpt_logpdf`) accurate to < 1e-10 across behavioral domains
-     and directly compilable into Rust `nutpie` NUTS MCMC!
+Where to look first:
+    - ``wiener_fpt_logpdf`` / ``pytensor_wiener_fpt_logpdf``: adaptive Navarro &
+      Fuss (2009) first-passage densities (NumPy and auto-diff PyTensor).
+    - ``simulate_human_ai_wdm_study``: synthetic parameter-recovery generator.
+    - ``build_human_ai_wdm_model`` / ``fit_human_ai_wdm``: hierarchical PyMC fit.
 """
 
 from __future__ import annotations

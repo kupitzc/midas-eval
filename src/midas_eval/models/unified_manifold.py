@@ -1,19 +1,25 @@
-"""Bomb #3: Unified Multi-Benchmark Frontier Capability Manifold (METR x SWE-bench MIDAS).
+"""Unified Multi-Benchmark Frontier Capability Manifold (METR x SWE-bench MIDAS).
 
-Combines Chapter 3 (Cognitive Latent-Variable Modeling / general factor `g`) and Chapter 4
-(MIDAS cross-experiment trial-level pooling) of Kupitz (2020) to jointly model heterogeneous
-frontier AI evaluation suites within a single hierarchical Bayesian LKJ capability manifold:
+Data -> Artifact Seam (Stage 2: Multi-Suite Trial Logs -> Coupled LKJ Capability Manifold)
+------------------------------------------------------------------------------------------
+Why this file exists:
+    Individual benchmarks measure noisy slices of agent capability on partially
+    overlapping model sets. Combining the latent-factor structure (Ch. 3) and
+    cross-study trial pooling (Ch. 4) of Kupitz (2020), this module couples
+    METR time-horizon trials and SWE-bench Verified cross-scaffold trials inside
+    one non-centered LKJ-Cholesky capability manifold:
+      1. De-attenuated cross-benchmark transfer correlation (``rho_metr_swe``).
+      2. General frontier capability factor (``g_model``).
+      3. Benchmark-specialization divergence (``delta_swe_minus_metr``).
+      4. Uncertainty-calibrated posterior imputation for models observed on only
+         one suite (explicitly distinguishable from observed cells).
 
-  - Benchmark 1 (METR HCAST + RE-Bench + SWAA): hierarchical time-horizon IRT with
-    exact Binomial cell aggregation, task-family & task random effects, and suite offsets.
-  - Benchmark 2 (SWE-bench Verified): cross-scaffold hierarchical IRT across a bipartite-
-    connected `model x scaffold` matrix with repo & issue random effects.
-  - Coupled Model Manifold: `(theta_METR, theta_SWE) ~ MVNormal(0, Sigma_manifold)` via
-    non-centered LKJCholeskyCov, yielding:
-      1. De-attenuated cross-benchmark transfer correlation `rho_metr_swe`
-      2. General Frontier Capability factor `g_model` (analog of cognitive `g`)
-      3. Benchmark-specialization divergence `delta_swe_minus_metr`
-      4. Zero-shot calibrated posterior imputation for single-benchmark models!
+Where to look first:
+    - ``prepare_unified_manifold_data``: aligns the shared model universe and
+      verifies bridge overlap between METR and SWE-bench.
+    - ``build_unified_manifold_model``: joint PyMC LKJ-Cholesky graph.
+    - ``summarize_unified_manifold``: posterior correlation, factor, and
+      imputation summaries.
 """
 
 from __future__ import annotations

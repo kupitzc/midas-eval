@@ -1,8 +1,27 @@
-"""Track A: Joint Hierarchical IRT + Right-Censored Compute MIDAS model (PyMC).
+"""Joint Hierarchical IRT + Right-Censored Compute MIDAS Model (PyMC 6 + nutpie).
 
-Jointly models trial-level binary task outcomes and right-censored compute expenditure
-(tokens or wall-clock seconds) across heterogeneous suites, scaffolds, task families,
-and tasks.
+Data -> Artifact Seam (Stage 2: Indexed Design -> Joint Capability & Compute Fit)
+---------------------------------------------------------------------------------
+Why this file exists:
+    Comparing AI agents by raw pass rate conflates model ability with task
+    difficulty, task duration, and scaffold differences; comparing average token
+    counts breaks whenever runs hit a hard timeout or budget ceiling. This module
+    pools trial-level binary outcomes and compute expenditure inside one joint
+    hierarchical Bayesian model:
+      - Accuracy submodel: logistic IRT over model capability, task-horizon
+        decay slope, scaffold/suite offsets, and task-family/task difficulty.
+      - Compute submodel: log-normal expenditure with exact survival likelihood
+        (``pm.logccdf``) on right-censored timeout/token-limit trials.
+      - Optional LKJ-Cholesky coupling between model capability and compute burn,
+        plus exact sufficient-statistic compression and 1D marginalization hooks.
+
+Where to look first:
+    - ``AgentMidasConfig``: toggles for ablations (accuracy-only vs. joint,
+      coupling, task/family hierarchy, and exact compression/marginalization).
+    - ``compute_naive_baselines``: unpooled comparison baselines for bracketing.
+    - ``build_agent_midas_model`` / ``fit_agent_midas``: PyMC graph + sampling.
+    - ``summarize_agent_posteriors`` & ``compute_*_ppc_table``: interpretable
+      posterior summaries and unit-matched posterior predictive checks.
 """
 
 from __future__ import annotations

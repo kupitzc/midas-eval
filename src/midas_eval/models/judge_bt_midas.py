@@ -1,19 +1,29 @@
-"""Bomb #4: Hierarchical Bradley-Terry MIDAS for Pairwise Preference & Judge Bias Decomposition.
+"""Hierarchical Bradley-Terry MIDAS for Pairwise Preference & Judge-Bias Decomposition.
 
-Applies Colin Kupitz's sign-selective vs. additive bias architecture (`midas_v1_model.txt`
-line 86) to pairwise human and LLM-as-a-Judge battle logs (e.g., Chatbot Arena 55k and
-MT-Bench Human vs. GPT-4-Judge):
+Data -> Artifact Seam (Stage 2: Pairwise Battle Logs -> Debiased Skill & Judge Biases)
+--------------------------------------------------------------------------------------
+Why this file exists:
+    Raw pairwise win rates and Elo leaderboards blend genuine model quality with
+    evaluator artifacts (slot-order preference, verbosity/formatting rewards,
+    judge self-preference, and sharper vs. noisier raters). Adapting the
+    sign-selective vs. additive bias decomposition from Kupitz (2020), this model
+    separates latent Bradley-Terry skill from judge-specific biases and inverse
+    temperature (sharpness):
 
-    logit P(A > B | j, q) = (theta_A - theta_B)
-                          + beta_pos[j]                              # Position bias (A vs B)
-                          + beta_len[j] * log((len_A + 1)/(len_B + 1))  # Verbosity bias
-                          + beta_fmt[j] * (fmt_A - fmt_B)            # Markdown formatting bias
-                          + beta_self[j] * I_self(j, A, B)           # Judge self-preference (+1 if j==A, -1 if j==B)
-                          + u_judge_model[j, A] - u_judge_model[j, B]
+        logit P(A > B | j, q) = kappa_j * (theta_A - theta_B)
+                              + beta_pos[j]                                # Position bias (A vs B)
+                              + beta_len[j] * log((len_A + 1)/(len_B + 1)) # Length association
+                              + beta_fmt[j] * (fmt_A - fmt_B)              # Markdown formatting
+                              + beta_self[j] * I_self(j, A, B)             # Judge self-preference
+                              + u_judge_model[j, A] - u_judge_model[j, B]
 
-Translates latent Bradley-Terry skill `theta` directly onto the standard Chatbot Arena Elo
-scale (`Elo = 1000 + (400 / ln(10)) * theta`), enabling apples-to-apples comparison between
-raw confounded Elo and style-debiased MIDAS Elo!
+    Latent skill ``theta`` maps directly onto the standard Chatbot Arena Elo scale
+    (``Elo = 1000 + (400 / ln 10) * theta``) for direct comparison against raw Elo.
+
+Where to look first:
+    - ``extract_style_features``: deterministic length and formatting features.
+    - ``build_pairwise_design``: validates battle logs and constructs factor indices.
+    - ``build_judge_bt_midas_model`` / ``fit_judge_bt_midas``: PyMC model + NUTS fit.
 """
 
 from __future__ import annotations

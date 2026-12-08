@@ -1,7 +1,22 @@
 """Integrative design matrix construction and pre-fit identifiability auditing.
 
-Generalizes Table 4.1 (experiment-by-feature overlap matrix) from Kupitz (2020)
-to heterogeneous AI agent evaluation logs across models, suites, scaffolds, and tasks.
+Data -> Artifact Seam (Stage 1b: Canonical Table -> Audited Indexed Design)
+---------------------------------------------------------------------------
+Why this file exists:
+    Before burning MCMC compute, check whether the experimental design can
+    actually identify the effects you want to estimate. Generalizing Table 4.1
+    (the experiment-by-feature overlap matrix) from Kupitz (2020), this module
+    audits bipartite connectedness across models, suites, scaffolds, and tasks,
+    counts right-censored compute ceilings, flags infrastructure errors, and
+    emits contiguous integer index arrays ready for PyMC / nutpie.
+
+Where to look first:
+    - ``audit_design_overlap``: pre-fit identifiability check (catches disconnected
+      scaffolds, zero-bridge suites, and unidentifiable contrasts up front).
+    - ``build_agent_design``: turns a validated trial DataFrame into an
+      ``IndexedAgentDesign`` with clean factor maps and optional covariates.
+    - ``audit_entity_item_graph``: general bipartite graph check for any
+      entity-by-item evaluation table.
 """
 
 from __future__ import annotations

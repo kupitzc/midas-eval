@@ -1,4 +1,20 @@
-"""Canonical trial-level schemas and public dataset adapters for MIDAS-Eval."""
+"""Canonical trial-level schemas and public dataset loaders for MIDAS-Eval.
+
+Data -> Artifact Seam (Stage 1: Raw Logs -> Canonical Trial Table)
+------------------------------------------------------------------
+Why this file exists:
+    Every downstream design audit and hierarchical model assumes one explicit,
+    audited trial-level contract rather than ad-hoc column guessing. This module
+    enforces required columns, coerces numeric/boolean fields safely, separates
+    infrastructure crashes (`fatal_error_from`) from genuine task failures, and
+    preserves explicit right-censoring flags (`is_censored_compute`) so timeout
+    caps are never silently dropped or treated as uncensored observations.
+
+Where to look first:
+    - ``CANONICAL_AGENT_COLUMNS``: exact trial-table schema contract.
+    - ``validate_agent_trials``: single entry gate called by all adapters/models.
+    - ``load_metr_runs_jsonl``: reference loader for METR time-horizon logs.
+"""
 
 from __future__ import annotations
 
