@@ -293,11 +293,33 @@ def fit_judge_bt_midas(
     draws: int = 600,
     tune: int = 600,
     chains: int = 4,
+    cores: int | None = None,
     target_accept: float = 0.90,
+    run_tier: str | None = None,
+    leave_free_cores: int = 4,
     random_seed: int = 20261205,
 ):
-    """Fit Bradley-Terry MIDAS via Rust `nutpie` NUTS."""
+    """Fit Bradley-Terry MIDAS via Rust `nutpie` NUTS with optional ``run_tier`` budgeting."""
     import pymc as pm
+
+    from midas_eval.workflow import RunTier, resolve_mcmc_profile
+
+    if run_tier is not None:
+        profile = resolve_mcmc_profile(
+            run_tier,
+            cores=cores,
+            leave_free_cores=leave_free_cores,
+        )
+    else:
+        profile = resolve_mcmc_profile(
+            RunTier.LONG,
+            draws=draws,
+            tune=tune,
+            chains=chains,
+            cores=cores,
+            target_accept=target_accept,
+            leave_free_cores=leave_free_cores,
+        )
 
     model = build_judge_bt_midas_model(
         design,
@@ -310,12 +332,15 @@ def fit_judge_bt_midas(
     )
     with model:
         idata = pm.sample(
-            draws=draws,
-            tune=tune,
-            chains=chains,
+            draws=profile.draws,
+            tune=profile.tune,
+            chains=profile.chains,
+            cores=profile.cores,
             random_seed=random_seed,
             nuts_sampler="nutpie",
-            target_accept=target_accept,
+            target_accept=profile.target_accept,
             progressbar=False,
         )
+    idata.attrs["midas_run_tier"] = str(run_tier) if run_tier is not None else "custom"
+    idata.attrs["midas_cores"] = profile.cores
     return model, idata

@@ -418,13 +418,35 @@ def fit_human_ai_wdm(
     draws: int = 500,
     tune: int = 500,
     chains: int = 2,
+    cores: int | None = None,
     target_accept: float = 0.90,
+    run_tier: str | None = None,
+    leave_free_cores: int = 4,
     random_seed: int = 20261205,
     prefer_nutpie: bool = True,
     progressbar: bool = False,
 ):
-    """Fit Track B Human-AI WDM MIDAS via NUTS MCMC."""
+    """Fit Track B Human-AI WDM MIDAS via NUTS MCMC with optional ``run_tier`` budgeting."""
     import pymc as pm
+
+    from midas_eval.workflow import RunTier, resolve_mcmc_profile
+
+    if run_tier is not None:
+        profile = resolve_mcmc_profile(
+            run_tier,
+            cores=cores,
+            leave_free_cores=leave_free_cores,
+        )
+    else:
+        profile = resolve_mcmc_profile(
+            RunTier.QUICK,
+            draws=draws,
+            tune=tune,
+            chains=chains,
+            cores=cores,
+            target_accept=target_accept,
+            leave_free_cores=leave_free_cores,
+        )
 
     model = build_human_ai_wdm_model(df, spec=spec)
     sampler_used = "pymc"
@@ -439,22 +461,26 @@ def fit_human_ai_wdm(
     with model:
         if sampler_used == "nutpie":
             idata = pm.sample(
-                draws=draws,
-                tune=tune,
-                chains=chains,
+                draws=profile.draws,
+                tune=profile.tune,
+                chains=profile.chains,
+                cores=profile.cores,
                 random_seed=random_seed,
                 nuts_sampler="nutpie",
-                target_accept=target_accept,
+                target_accept=profile.target_accept,
                 progressbar=progressbar,
             )
         else:
             idata = pm.sample(
-                draws=draws,
-                tune=tune,
-                chains=chains,
-                target_accept=target_accept,
+                draws=profile.draws,
+                tune=profile.tune,
+                chains=profile.chains,
+                cores=profile.cores,
+                target_accept=profile.target_accept,
                 random_seed=random_seed,
                 progressbar=progressbar,
             )
     idata.attrs["midas_sampler"] = sampler_used
+    idata.attrs["midas_run_tier"] = str(run_tier) if run_tier is not None else "custom"
+    idata.attrs["midas_cores"] = profile.cores
     return model, idata
