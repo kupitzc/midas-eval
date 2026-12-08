@@ -20,6 +20,30 @@ To respect upstream licensing and provenance, **`data/raw/` is excluded via `.gi
 
 ---
 
+## Upstream Datasets & Provenance Table (DAIRA-20 Audit & Separate `v0.3` Retrospective Demos)
+
+All DAIRA-20 upstream tables are fetched on demand into gitignored `data/raw/daira20/` and are **never redistributed** in this repository. Full SHA-256 receipts live in [`docs/DAIRA20_ACCESS_AND_DEVIATIONS.md`](docs/DAIRA20_ACCESS_AND_DEVIATIONS.md), [`docs/daira20_results/cannon3_snapshot_receipts.json`](docs/daira20_results/cannon3_snapshot_receipts.json), [`u8_snapshot_receipt.json`](docs/daira20_results/u8_snapshot_receipt.json), and [`u6_snapshot_receipt.json`](docs/daira20_results/u6_snapshot_receipt.json).
+
+| Domain(s) & Batch | Dataset / Source | Pinned Upstream Location | Verified SHA-256 (Prefix) & Provenance / License Notes |
+|---|---|---|---|
+| **`Q1`** *(W1 Pilot)* | Cavanagh et al. (2011) Conflict RT + EEG/DBS (`cavanagh_theta_nn.csv`) | `hddm-devs/hddm` (`master/hddm/examples/cavanagh_theta_nn.csv`) | `52193c5a...` (`193,800` B); public example table from `hddm`. Quarantined Wave 1 pilot. |
+| **`U2`** *(W1 Pilot)* | ISU Figure Skating Protocol Scores (`performances`, `judge-scores`, `judges`, `judged-aspects`, `judge-goe`) | `BuzzFeedNews/figure-skating-scores` & `2018-02-figure-skating-analysis` | `b8b40b50...` / `d354b592...` / `8bfbd429...`; public BuzzFeed News investigative data repo. Quarantined Wave 1 pilot. |
+| **`U4`** *(W1 Pilot)* | CQI Arabica Specialty Coffee Cupping (`arabica_data_cleaned.csv`) | `jldbc/coffee-quality-database` (`master/data/arabica_data_cleaned.csv`) | `f99e588f...` (`649,689` B); public Coffee Quality Institute scrape archive. Quarantined Wave 1 pilot. |
+| **`U10`** *(W1 Pilot)* | Mario Kart 64 World Record History (`records.csv`, `drivers.csv`) | `rfordatascience/tidytuesday` (`2021-05-25`) | `650d97ef...` / `a6770829...`; TidyTuesday community archive (`mkwrs.com`). Quarantined Wave 1 pilot. |
+| **`Q2`** *(C2 `v0.1.1`)* | Verbal Aggression IRT Matrix (`VerbAgg.csv`) | `vincentarelbundock/Rdatasets@cc03c29690889dbe83089f5206e2422db8c3f71f` | `4d3c3a0c...` (`353,362` B); R `lme4` public psychometric dataset. |
+| **`Q3`** *(C2 `v0.1.1`)* | Lichess Public Chess Games (`chess.csv`) | `rfordatascience/tidytuesday@d54ea404bbf7bfc786c2aada117650a7b86d327b` (`2024-10-01`) | `3d2b0f19...` (`7,691,620` B); TidyTuesday public Lichess game sample. |
+| **`Q6`** *(C2 `v0.1.1` / `v1.1.2`)* | Cipriani et al. (2018, *Lancet*) GRISELDA 21-Antidepressant NMA | Mendeley Data `doi:10.17632/83rthbp8ys.2` (`8bd604c3-6b8f-4d32-a904-5e191a80b859`) | `16743cad...` (`189,027` B); public clinical trial NMA dataset (`CC BY 4.0` upstream). |
+| **`U3`** *(C2 `v0.1.1`)* | Eurovision Song Contest (`eurovision.csv`, `eurovision-votes.csv`) | `rfordatascience/tidytuesday@da166df8840a64349af9ddec717bdc0214a502bc` (`2022-05-17`) | `b78f5b18...` / `2ecdabeb...`; TidyTuesday public Eurovision dataset. |
+| **`Q7`** *(C3 `v0.2`)* | UCI AI4I 2020 Predictive Maintenance (`ai4i2020.csv`) | UCI ML Repo `00601` (`archive.ics.uci.edu/.../00601/ai4i2020.csv`) | `dc6630cd...` (`522,048` B); explicitly synthetic Matzka (2020) milling simulator (`CC BY 4.0`). |
+| **`Q8`** *(C3 `v0.2` & `v0.3`)* | Australian Bureau of Meteorology Rain (`weatherAUS.csv`) | `tjkyner/australian-rain-prediction@4da78b87fb67d441ecd6e847b68bc768e00c852c` | `573fd715...` (`14,094,055` B); public BoM meteorological observations. |
+| **`Q9`** *(C3 `v0.2`)* | UCI Default of Credit Card Clients (`default of credit card clients.xls`) | UCI Dataset `350` (`default+of+credit+card+clients.zip`) | ZIP `56c885f8...` / XLS `30c6be3a...` (`5,539,328` B); Yeh & Lien (2009) (`CC BY 4.0`). |
+| **`U9`** *(C3 `v0.2`)* | ProPublica COMPAS Recidivism (`compas-scores-two-years.csv`) | `propublica/compas-analysis@c062fbb5fa84f6c99d82f432c46b405f3a0ca5ec` | `c451db85...` (`2,546,489` B); public Broward County audit dataset (predictive calibration only). |
+| **`U8`** *(C3 `v0.2` & `v0.3`)* | NYC DOHMH Restaurant Inspections (`43nn-pn8j`, 2024–2025 snapshot) | NYC Open Data Socrata (`data.cityofnewyork.us/resource/43nn-pn8j.csv`) | `44b1086f...` (`21,716,578` B; `158,890` raw rows fetched `2026-12-08T00:18Z`). Public NYC Open Data. |
+| **`U6`** *(C3 `v0.2` & `v0.3`)* | NYC 311 Service Requests (`erm2-nwe9`, 2025 deterministic 1% subsample) | NYC Open Data Socrata (`data.cityofnewyork.us/resource/erm2-nwe9.csv`) | `b7b9b52a...` (`3,422,547` B; `36,200` kept from `3,655,759` scanned `2026-12-08T00:19–01:28Z`). Public NYC Open Data. |
+| **`Q4, Q5, Q10, U1, U5, U7`** | **Bucket C — Fixed Blocked DAIRA-20 Boundaries (Unaccessed)** | Never downloaded or opened | Retained in the fixed 20-domain DAIRA-20 denominator (`docs/DAIRA20_PHASE3_PLAN_V0_2.md` §3). |
+
+---
+
 ## Dependencies & Software Provenance
-- Core Python ecosystem dependencies (`numpy`, `scipy`, `pandas`, `matplotlib`, `pyarrow`, `pymc`, `pytensor`, `arviz`, `nutpie`, `numba`) remain subject to their respective open-source licenses (`BSD`, `Apache-2.0`, `MIT`).
+- Core Python ecosystem dependencies (`numpy`, `scipy`, `pandas`, `matplotlib`, `pyarrow`, `pymc`, `pytensor`, `arviz`, `nutpie`, `numba`) and optional benchmark extras (`scikit-learn`, `xlrd`) remain subject to their respective open-source licenses (`BSD`, `Apache-2.0`, `MIT`).
 - Any third-party contributions to `midas-eval` are accepted under Apache License 2.0 Section 5 unless governed by a separate written agreement.
