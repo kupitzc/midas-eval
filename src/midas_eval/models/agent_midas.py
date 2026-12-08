@@ -14,11 +14,18 @@ import pandas as pd
 from scipy.optimize import minimize
 
 from midas_eval.design import IndexedAgentDesign
+from midas_eval.models.marginalization import (
+    compress_uncensored_lognormal_cells,
+    compressed_normal_logp_pytensor,
+    gaussian_intercept_marginal_logp_pytensor,
+    gh_binary_intercept_marginal_logp_pytensor,
+    gh_censored_normal_intercept_marginal_logp_pytensor,
+)
 
 
 @dataclass(frozen=True)
 class AgentMidasConfig:
-    """Configuration for Track A hierarchical Bayesian MIDAS (v0.2 opt-in extensions)."""
+    """Configuration for Track A hierarchical Bayesian MIDAS (v0.2 + v0.3 opt-in extensions)."""
 
     include_compute_submodel: bool = True
     couple_model_effects: bool = True
@@ -35,6 +42,9 @@ class AgentMidasConfig:
     cov_prior_sd: float | tuple[float, ...] = 1.0
     include_dur_covariates: bool = False
     dur_cov_prior_sd: float | tuple[float, ...] = 1.0
+    compress_uncensored_compute: bool = False
+    marginalize_task_effects: bool = False
+    marginalize_gh_nodes: int = 31
 
 
 def _resolve_cov_prior_sd(sd_spec: float | tuple[float, ...], n_cov: int, label: str) -> float | np.ndarray:
@@ -257,16 +267,23 @@ def build_agent_midas_model(
             else:
                 u_fam_acc = pt.zeros(len(design.task_families))
 
+            marginalize_acc_task = bool(
+                cfg.marginalize_task_effects and cfg.include_task_effects and len(design.tasks) > 1
+            )
             if cfg.include_task_effects and len(design.tasks) > 1:
                 sigma_task_acc = pm.HalfNormal("sigma_task_acc", sigma=1.0)
-                z_task_acc = pm.Normal("z_task_acc", mu=0.0, sigma=1.0, dims="task")
-                v_task_acc = pm.Deterministic("v_task_acc", z_task_acc * sigma_task_acc, dims="task")
+                if marginalize_acc_task:
+                    v_task_acc = None
+                else:
+                    z_task_acc = pm.Normal("z_task_acc", mu=0.0, sigma=1.0, dims="task")
+                    v_task_acc = pm.Deterministic("v_task_acc", z_task_acc * sigma_task_acc, dims="task")
             else:
+                sigma_task_acc = None
                 v_task_acc = pt.zeros(len(design.tasks))
 
             beta_cov = pm.Normal("beta_cov", mu=0.0, sigma=cov_sd, dims="cov") if use_cov else None
 
-            # Accuracy linear predictor & exact Bernoulli / sufficient-Binomial likelihood
+            # Accuracy linear predictor & exact Bernoulli / sufficient-Binomial / GH-marginal likelihood
             if use_binom:
                 cell_df = pd.DataFrame(
                     {
@@ -310,17 +327,31 @@ def build_agent_midas_model(
                     + alpha_acc_suite[agg["e"].to_numpy(dtype=int)]
                     + beta_acc_scaffold[agg["s"].to_numpy(dtype=int)]
                     + u_fam_acc[agg["f"].to_numpy(dtype=int)]
-                    + v_task_acc[agg["t"].to_numpy(dtype=int)]
                 )
                 if beta_cov is not None and x_cell is not None:
                     eta_cell = eta_cell + pt.dot(x_cell, beta_cov)
-                p_cell = pm.math.sigmoid(eta_cell)
-                pm.Binomial(
-                    "y_obs",
-                    n=agg["n"].to_numpy(dtype=int),
-                    p=p_cell,
-                    observed=agg["k"].to_numpy(dtype=int),
-                )
+                if marginalize_acc_task and sigma_task_acc is not None:
+                    pm.Potential(
+                        "y_obs",
+                        gh_binary_intercept_marginal_logp_pytensor(
+                            y_obs=agg["k"].to_numpy(dtype=float),
+                            eta_obs=eta_cell,
+                            group_idx=agg["t"].to_numpy(dtype=np.int64),
+                            n_groups=len(design.tasks),
+                            sigma_b=sigma_task_acc,
+                            n_nodes=cfg.marginalize_gh_nodes,
+                            n_trials=agg["n"].to_numpy(dtype=float),
+                        ),
+                    )
+                else:
+                    eta_cell = eta_cell + v_task_acc[agg["t"].to_numpy(dtype=int)]
+                    p_cell = pm.math.sigmoid(eta_cell)
+                    pm.Binomial(
+                        "y_obs",
+                        n=agg["n"].to_numpy(dtype=int),
+                        p=p_cell,
+                        observed=agg["k"].to_numpy(dtype=int),
+                    )
             else:
                 eta_acc = (
                     mu_acc
@@ -329,15 +360,28 @@ def build_agent_midas_model(
                     + alpha_acc_suite[design.suite_idx]
                     + beta_acc_scaffold[design.scaffold_idx]
                     + u_fam_acc[design.family_idx]
-                    + v_task_acc[design.task_idx]
                 )
                 if beta_cov is not None and design.X_cov is not None:
                     eta_acc = eta_acc + pt.dot(design.X_cov, beta_cov)
-                if store_p_acc:
-                    p_acc = pm.Deterministic("p_acc", pm.math.sigmoid(eta_acc), dims="trial")
-                    pm.Bernoulli("y_obs", p=p_acc, observed=design.y, dims="trial")
+                if marginalize_acc_task and sigma_task_acc is not None:
+                    pm.Potential(
+                        "y_obs",
+                        gh_binary_intercept_marginal_logp_pytensor(
+                            y_obs=design.y.astype(np.float64),
+                            eta_obs=eta_acc,
+                            group_idx=design.task_idx,
+                            n_groups=len(design.tasks),
+                            sigma_b=sigma_task_acc,
+                            n_nodes=cfg.marginalize_gh_nodes,
+                        ),
+                    )
                 else:
-                    pm.Bernoulli("y_obs", p=pm.math.sigmoid(eta_acc), observed=design.y, dims="trial")
+                    eta_acc = eta_acc + v_task_acc[design.task_idx]
+                    if store_p_acc:
+                        p_acc = pm.Deterministic("p_acc", pm.math.sigmoid(eta_acc), dims="trial")
+                        pm.Bernoulli("y_obs", p=p_acc, observed=design.y, dims="trial")
+                    else:
+                        pm.Bernoulli("y_obs", p=pm.math.sigmoid(eta_acc), observed=design.y, dims="trial")
 
             # Derived estimand: suite/scaffold-marginalized 50% time horizon in minutes
             log2_h50 = design.log2_human_minutes_mean + (mu_acc + theta) / slope_model
@@ -374,46 +418,153 @@ def build_agent_midas_model(
             else:
                 u_fam_tok = pt.zeros(len(design.task_families))
 
+            marginalize_tok_task = bool(
+                cfg.marginalize_task_effects and cfg.include_task_effects and len(design.tasks) > 1
+            )
             if cfg.include_task_effects and len(design.tasks) > 1:
                 sigma_task_tok = pm.HalfNormal("sigma_task_tok", sigma=0.75)
-                z_task_tok = pm.Normal("z_task_tok", mu=0.0, sigma=1.0, dims="task")
-                v_task_tok = pm.Deterministic("v_task_tok", z_task_tok * sigma_task_tok, dims="task")
+                if marginalize_tok_task:
+                    v_task_tok = None
+                else:
+                    z_task_tok = pm.Normal("z_task_tok", mu=0.0, sigma=1.0, dims="task")
+                    v_task_tok = pm.Deterministic("v_task_tok", z_task_tok * sigma_task_tok, dims="task")
             else:
+                sigma_task_tok = None
                 v_task_tok = pt.zeros(len(design.tasks))
 
             beta_dur_cov = pm.Normal("beta_dur_cov", mu=0.0, sigma=dur_cov_sd, dims="dur_cov") if use_dur_cov else None
 
-            mu_tok_trial = (
-                mu_tok
-                + psi[design.model_idx]
-                + alpha_tok_suite[design.suite_idx]
-                + beta_tok_scaffold[design.scaffold_idx]
-                + u_fam_tok[design.family_idx]
-                + v_task_tok[design.task_idx]
-            )
-            if kappa_model is not None:
-                mu_tok_trial = mu_tok_trial + kappa_model[design.model_idx] * h
-            if beta_dur_cov is not None and design.X_dur_cov is not None:
-                mu_tok_trial = mu_tok_trial + pt.dot(design.X_dur_cov, beta_dur_cov)
-
             uncens_idx = np.flatnonzero(design.has_compute & (~design.is_right_censored))
             cens_idx = np.flatnonzero(design.has_compute & design.is_right_censored)
 
-            if len(uncens_idx) > 0:
-                pm.Normal(
-                    "log_compute_uncens",
-                    mu=mu_tok_trial[uncens_idx],
-                    sigma=sigma_tok,
-                    observed=design.log_compute[uncens_idx],
+            def _mu_tok_for_indices(idx: np.ndarray, include_task: bool):
+                mu_sub = (
+                    mu_tok
+                    + psi[design.model_idx[idx]]
+                    + alpha_tok_suite[design.suite_idx[idx]]
+                    + beta_tok_scaffold[design.scaffold_idx[idx]]
+                    + u_fam_tok[design.family_idx[idx]]
                 )
+                if include_task and v_task_tok is not None:
+                    mu_sub = mu_sub + v_task_tok[design.task_idx[idx]]
+                if kappa_model is not None:
+                    mu_sub = mu_sub + kappa_model[design.model_idx[idx]] * h[idx]
+                if beta_dur_cov is not None and design.X_dur_cov is not None:
+                    mu_sub = mu_sub + pt.dot(design.X_dur_cov[idx], beta_dur_cov)
+                return mu_sub
 
-            if len(cens_idx) > 0:
-                # Exact right-censoring log-likelihood: log P(log T* >= log C) = log(1 - Phi((log C - mu)/sigma))
-                right_cens_dist = pm.Normal.dist(mu=mu_tok_trial[cens_idx], sigma=sigma_tok)
-                pm.Potential(
-                    "log_compute_right_cens",
-                    pm.logccdf(right_cens_dist, design.log_compute_cap[cens_idx]),
-                )
+            if marginalize_tok_task and sigma_task_tok is not None:
+                if len(cens_idx) == 0 and len(uncens_idx) > 0:
+                    if cfg.compress_uncensored_compute:
+                        group_keys: dict[str, np.ndarray] = {
+                            "m": design.model_idx[uncens_idx],
+                            "s": (
+                                design.scaffold_idx[uncens_idx]
+                                if cfg.include_scaffold_effects
+                                else np.zeros(len(uncens_idx), dtype=np.int64)
+                            ),
+                            "e": design.suite_idx[uncens_idx],
+                            "f": design.family_idx[uncens_idx],
+                            "t": design.task_idx[uncens_idx],
+                        }
+                        if kappa_model is not None:
+                            group_keys["h"] = h[uncens_idx]
+                        x_sub = design.X_dur_cov[uncens_idx] if (use_dur_cov and design.X_dur_cov is not None) else None
+                        cells = compress_uncensored_lognormal_cells(
+                            design.log_compute[uncens_idx], group_keys, x_cov=x_sub
+                        )
+                        rep_orig = uncens_idx[cells.representative_idx]
+                        pm.Potential(
+                            "log_compute_marginal",
+                            gaussian_intercept_marginal_logp_pytensor(
+                                z_obs=cells.cell_mean_z,
+                                mu_obs=_mu_tok_for_indices(rep_orig, include_task=False),
+                                group_idx=design.task_idx[rep_orig],
+                                n_groups=len(design.tasks),
+                                sigma_b=sigma_task_tok,
+                                sigma_eps=sigma_tok,
+                                cell_n=cells.cell_n,
+                                cell_sse=cells.cell_sse_z,
+                                include_log_jacobian=False,
+                            ),
+                        )
+                    else:
+                        pm.Potential(
+                            "log_compute_marginal",
+                            gaussian_intercept_marginal_logp_pytensor(
+                                z_obs=design.log_compute[uncens_idx],
+                                mu_obs=_mu_tok_for_indices(uncens_idx, include_task=False),
+                                group_idx=design.task_idx[uncens_idx],
+                                n_groups=len(design.tasks),
+                                sigma_b=sigma_task_tok,
+                                sigma_eps=sigma_tok,
+                                include_log_jacobian=False,
+                            ),
+                        )
+                elif len(cens_idx) > 0:
+                    mu_u = _mu_tok_for_indices(uncens_idx, include_task=False) if len(uncens_idx) > 0 else pt.zeros(0)
+                    mu_c = _mu_tok_for_indices(cens_idx, include_task=False)
+                    pm.Potential(
+                        "log_compute_marginal",
+                        gh_censored_normal_intercept_marginal_logp_pytensor(
+                            z_uncens=design.log_compute[uncens_idx],
+                            mu_uncens=mu_u,
+                            g_uncens=design.task_idx[uncens_idx],
+                            c_cens=design.log_compute_cap[cens_idx],
+                            mu_cens=mu_c,
+                            g_cens=design.task_idx[cens_idx],
+                            n_groups=len(design.tasks),
+                            sigma_b=sigma_task_tok,
+                            sigma_eps=sigma_tok,
+                            n_nodes=cfg.marginalize_gh_nodes,
+                            include_log_jacobian=False,
+                        ),
+                    )
+            else:
+                if len(uncens_idx) > 0:
+                    if cfg.compress_uncensored_compute:
+                        group_keys = {
+                            "m": design.model_idx[uncens_idx],
+                            "s": (
+                                design.scaffold_idx[uncens_idx]
+                                if cfg.include_scaffold_effects
+                                else np.zeros(len(uncens_idx), dtype=np.int64)
+                            ),
+                            "e": design.suite_idx[uncens_idx],
+                            "f": design.family_idx[uncens_idx],
+                            "t": design.task_idx[uncens_idx],
+                        }
+                        if kappa_model is not None:
+                            group_keys["h"] = h[uncens_idx]
+                        x_sub = design.X_dur_cov[uncens_idx] if (use_dur_cov and design.X_dur_cov is not None) else None
+                        cells = compress_uncensored_lognormal_cells(
+                            design.log_compute[uncens_idx], group_keys, x_cov=x_sub
+                        )
+                        rep_orig = uncens_idx[cells.representative_idx]
+                        pm.Potential(
+                            "log_compute_uncens",
+                            compressed_normal_logp_pytensor(
+                                _mu_tok_for_indices(rep_orig, include_task=True),
+                                sigma_tok,
+                                cells,
+                                include_log_jacobian=False,
+                            ),
+                        )
+                    else:
+                        pm.Normal(
+                            "log_compute_uncens",
+                            mu=_mu_tok_for_indices(uncens_idx, include_task=True),
+                            sigma=sigma_tok,
+                            observed=design.log_compute[uncens_idx],
+                        )
+
+                if len(cens_idx) > 0:
+                    # Exact right-censoring log-likelihood: log P(log T* >= log C) = log(1 - Phi((log C - mu)/sigma))
+                    right_cens_dist = pm.Normal.dist(mu=_mu_tok_for_indices(cens_idx, include_task=True), sigma=sigma_tok)
+                    pm.Potential(
+                        "log_compute_right_cens",
+                        pm.logccdf(right_cens_dist, design.log_compute_cap[cens_idx]),
+                    )
 
     return model
 

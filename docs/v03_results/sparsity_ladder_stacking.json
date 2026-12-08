@@ -1,0 +1,912 @@
+{
+  "experiment": "v0.3_sparsity_ladder_residual_stacking",
+  "factorial_grid": [
+    {
+      "gamma_nl": 0.6,
+      "sigma_alpha": 0.0,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.66944,
+          "gbdt_x_brier": 0.23852,
+          "gbdt_x_te_nll": 0.67045,
+          "gbdt_x_te_brier": 0.23889,
+          "midas_linear_nll": 0.68785,
+          "midas_linear_brier": 0.24727,
+          "stacked_nll": 0.66947,
+          "stacked_brier": 0.23853,
+          "bayes_oracle_nll": 0.64821,
+          "bayes_oracle_brier": 0.22882
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.67155,
+          "gbdt_x_brier": 0.23938,
+          "gbdt_x_te_nll": 0.67722,
+          "gbdt_x_te_brier": 0.24184,
+          "midas_linear_nll": 0.6901,
+          "midas_linear_brier": 0.24844,
+          "stacked_nll": 0.67147,
+          "stacked_brier": 0.23934,
+          "bayes_oracle_nll": 0.65789,
+          "bayes_oracle_brier": 0.23285
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.66549,
+          "gbdt_x_brier": 0.23677,
+          "gbdt_x_te_nll": 0.66864,
+          "gbdt_x_te_brier": 0.23827,
+          "midas_linear_nll": 0.68671,
+          "midas_linear_brier": 0.24675,
+          "stacked_nll": 0.66546,
+          "stacked_brier": 0.23675,
+          "bayes_oracle_nll": 0.64106,
+          "bayes_oracle_brier": 0.22597
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.66818,
+          "gbdt_x_brier": 0.23809,
+          "gbdt_x_te_nll": 0.66856,
+          "gbdt_x_te_brier": 0.23844,
+          "midas_linear_nll": 0.69328,
+          "midas_linear_brier": 0.24998,
+          "stacked_nll": 0.66861,
+          "stacked_brier": 0.23829,
+          "bayes_oracle_nll": 0.65209,
+          "bayes_oracle_brier": 0.23081
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.66868,
+          "gbdt_x_brier": 0.23819,
+          "gbdt_x_te_nll": 0.67158,
+          "gbdt_x_te_brier": 0.23951,
+          "midas_linear_nll": 0.68932,
+          "midas_linear_brier": 0.24803,
+          "stacked_nll": 0.66874,
+          "stacked_brier": 0.23821,
+          "bayes_oracle_nll": 0.64987,
+          "bayes_oracle_brier": 0.22962
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 0.0544,
+          "stacked_max_rhat": 1.009,
+          "stacked_div": 0,
+          "stacked_sec": 6.58,
+          "midas_sigma_alpha": 0.0506,
+          "midas_max_rhat": 1.0044,
+          "midas_sec": 10.77
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 0.0735,
+          "stacked_max_rhat": 1.021,
+          "stacked_div": 0,
+          "stacked_sec": 6.05,
+          "midas_sigma_alpha": 0.0804,
+          "midas_max_rhat": 1.0151,
+          "midas_sec": 7.69
+        }
+      ]
+    },
+    {
+      "gamma_nl": 0.6,
+      "sigma_alpha": 0.5,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.65922,
+          "gbdt_x_brier": 0.23335,
+          "gbdt_x_te_nll": 0.65973,
+          "gbdt_x_te_brier": 0.23362,
+          "midas_linear_nll": 0.68516,
+          "midas_linear_brier": 0.24606,
+          "stacked_nll": 0.65968,
+          "stacked_brier": 0.23356,
+          "bayes_oracle_nll": 0.64145,
+          "bayes_oracle_brier": 0.22564
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.67425,
+          "gbdt_x_brier": 0.24069,
+          "gbdt_x_te_nll": 0.69092,
+          "gbdt_x_te_brier": 0.24796,
+          "midas_linear_nll": 0.68879,
+          "midas_linear_brier": 0.24774,
+          "stacked_nll": 0.6769,
+          "stacked_brier": 0.24183,
+          "bayes_oracle_nll": 0.65791,
+          "bayes_oracle_brier": 0.23338
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.66573,
+          "gbdt_x_brier": 0.23678,
+          "gbdt_x_te_nll": 0.65415,
+          "gbdt_x_te_brier": 0.23138,
+          "midas_linear_nll": 0.67217,
+          "midas_linear_brier": 0.23974,
+          "stacked_nll": 0.65449,
+          "stacked_brier": 0.23149,
+          "bayes_oracle_nll": 0.63258,
+          "bayes_oracle_brier": 0.22177
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.6669,
+          "gbdt_x_brier": 0.23709,
+          "gbdt_x_te_nll": 0.65053,
+          "gbdt_x_te_brier": 0.22902,
+          "midas_linear_nll": 0.66454,
+          "midas_linear_brier": 0.23591,
+          "stacked_nll": 0.64891,
+          "stacked_brier": 0.22863,
+          "bayes_oracle_nll": 0.62258,
+          "bayes_oracle_brier": 0.21697
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.6672,
+          "gbdt_x_brier": 0.23732,
+          "gbdt_x_te_nll": 0.66564,
+          "gbdt_x_te_brier": 0.23635,
+          "midas_linear_nll": 0.67828,
+          "midas_linear_brier": 0.24266,
+          "stacked_nll": 0.66116,
+          "stacked_brier": 0.23445,
+          "bayes_oracle_nll": 0.63998,
+          "bayes_oracle_brier": 0.22508
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 0.4746,
+          "stacked_max_rhat": 1.0113,
+          "stacked_div": 0,
+          "stacked_sec": 6.09,
+          "midas_sigma_alpha": 0.4668,
+          "midas_max_rhat": 1.0091,
+          "midas_sec": 7.25
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 0.4042,
+          "stacked_max_rhat": 1.0106,
+          "stacked_div": 0,
+          "stacked_sec": 5.99,
+          "midas_sigma_alpha": 0.3914,
+          "midas_max_rhat": 1.0071,
+          "midas_sec": 7.39
+        }
+      ]
+    },
+    {
+      "gamma_nl": 0.6,
+      "sigma_alpha": 1.0,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.6709,
+          "gbdt_x_brier": 0.2392,
+          "gbdt_x_te_nll": 0.66826,
+          "gbdt_x_te_brier": 0.23788,
+          "midas_linear_nll": 0.68908,
+          "midas_linear_brier": 0.24801,
+          "stacked_nll": 0.67071,
+          "stacked_brier": 0.23905,
+          "bayes_oracle_nll": 0.65499,
+          "bayes_oracle_brier": 0.23205
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.68273,
+          "gbdt_x_brier": 0.24492,
+          "gbdt_x_te_nll": 0.69375,
+          "gbdt_x_te_brier": 0.24741,
+          "midas_linear_nll": 0.67368,
+          "midas_linear_brier": 0.24033,
+          "stacked_nll": 0.66629,
+          "stacked_brier": 0.23652,
+          "bayes_oracle_nll": 0.65382,
+          "bayes_oracle_brier": 0.23114
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.67091,
+          "gbdt_x_brier": 0.23922,
+          "gbdt_x_te_nll": 0.62262,
+          "gbdt_x_te_brier": 0.21666,
+          "midas_linear_nll": 0.63004,
+          "midas_linear_brier": 0.22023,
+          "stacked_nll": 0.61785,
+          "stacked_brier": 0.21482,
+          "bayes_oracle_nll": 0.60203,
+          "bayes_oracle_brier": 0.20829
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.67444,
+          "gbdt_x_brier": 0.24053,
+          "gbdt_x_te_nll": 0.60652,
+          "gbdt_x_te_brier": 0.20923,
+          "midas_linear_nll": 0.61598,
+          "midas_linear_brier": 0.2136,
+          "stacked_nll": 0.60935,
+          "stacked_brier": 0.21078,
+          "bayes_oracle_nll": 0.57988,
+          "bayes_oracle_brier": 0.19786
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.67519,
+          "gbdt_x_brier": 0.2412,
+          "gbdt_x_te_nll": 0.65013,
+          "gbdt_x_te_brier": 0.22876,
+          "midas_linear_nll": 0.65244,
+          "midas_linear_brier": 0.23063,
+          "stacked_nll": 0.64156,
+          "stacked_brier": 0.22551,
+          "bayes_oracle_nll": 0.62397,
+          "bayes_oracle_brier": 0.21791
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 0.9842,
+          "stacked_max_rhat": 1.0127,
+          "stacked_div": 0,
+          "stacked_sec": 6.03,
+          "midas_sigma_alpha": 0.9657,
+          "midas_max_rhat": 1.0056,
+          "midas_sec": 7.5
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 0.9129,
+          "stacked_max_rhat": 1.0109,
+          "stacked_div": 0,
+          "stacked_sec": 6.14,
+          "midas_sigma_alpha": 0.8835,
+          "midas_max_rhat": 1.0074,
+          "midas_sec": 7.18
+        }
+      ]
+    },
+    {
+      "gamma_nl": 0.6,
+      "sigma_alpha": 1.8,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.68129,
+          "gbdt_x_brier": 0.24437,
+          "gbdt_x_te_nll": 0.68052,
+          "gbdt_x_te_brier": 0.24368,
+          "midas_linear_nll": 0.69382,
+          "midas_linear_brier": 0.25034,
+          "stacked_nll": 0.6809,
+          "stacked_brier": 0.24402,
+          "bayes_oracle_nll": 0.67026,
+          "bayes_oracle_brier": 0.23921
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.689,
+          "gbdt_x_brier": 0.24788,
+          "gbdt_x_te_nll": 0.64806,
+          "gbdt_x_te_brier": 0.22109,
+          "midas_linear_nll": 0.60708,
+          "midas_linear_brier": 0.20927,
+          "stacked_nll": 0.60688,
+          "stacked_brier": 0.20927,
+          "bayes_oracle_nll": 0.59423,
+          "bayes_oracle_brier": 0.20381
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.68055,
+          "gbdt_x_brier": 0.2438,
+          "gbdt_x_te_nll": 0.51578,
+          "gbdt_x_te_brier": 0.17189,
+          "midas_linear_nll": 0.52111,
+          "midas_linear_brier": 0.17319,
+          "stacked_nll": 0.5138,
+          "stacked_brier": 0.17081,
+          "bayes_oracle_nll": 0.49756,
+          "bayes_oracle_brier": 0.16486
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.68299,
+          "gbdt_x_brier": 0.24496,
+          "gbdt_x_te_nll": 0.51122,
+          "gbdt_x_te_brier": 0.16911,
+          "midas_linear_nll": 0.51626,
+          "midas_linear_brier": 0.17118,
+          "stacked_nll": 0.51259,
+          "stacked_brier": 0.16942,
+          "bayes_oracle_nll": 0.48395,
+          "bayes_oracle_brier": 0.15811
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.68375,
+          "gbdt_x_brier": 0.24539,
+          "gbdt_x_te_nll": 0.58856,
+          "gbdt_x_te_brier": 0.2009,
+          "midas_linear_nll": 0.58151,
+          "midas_linear_brier": 0.1995,
+          "stacked_nll": 0.57594,
+          "stacked_brier": 0.19716,
+          "bayes_oracle_nll": 0.55938,
+          "bayes_oracle_brier": 0.19049
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 1.68,
+          "stacked_max_rhat": 1.0132,
+          "stacked_div": 0,
+          "stacked_sec": 6.33,
+          "midas_sigma_alpha": 1.6551,
+          "midas_max_rhat": 1.045,
+          "midas_sec": 7.47
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 1.6776,
+          "stacked_max_rhat": 1.0173,
+          "stacked_div": 0,
+          "stacked_sec": 6.61,
+          "midas_sigma_alpha": 1.6254,
+          "midas_max_rhat": 1.0092,
+          "midas_sec": 7.34
+        }
+      ]
+    },
+    {
+      "gamma_nl": 1.6,
+      "sigma_alpha": 0.0,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.56034,
+          "gbdt_x_brier": 0.19222,
+          "gbdt_x_te_nll": 0.56434,
+          "gbdt_x_te_brier": 0.19364,
+          "midas_linear_nll": 0.6634,
+          "midas_linear_brier": 0.23536,
+          "stacked_nll": 0.56023,
+          "stacked_brier": 0.19218,
+          "bayes_oracle_nll": 0.51725,
+          "bayes_oracle_brier": 0.17433
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.5399,
+          "gbdt_x_brier": 0.18147,
+          "gbdt_x_te_nll": 0.54356,
+          "gbdt_x_te_brier": 0.18317,
+          "midas_linear_nll": 0.65842,
+          "midas_linear_brier": 0.23315,
+          "stacked_nll": 0.53996,
+          "stacked_brier": 0.18149,
+          "bayes_oracle_nll": 0.51177,
+          "bayes_oracle_brier": 0.17027
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.53664,
+          "gbdt_x_brier": 0.18172,
+          "gbdt_x_te_nll": 0.53874,
+          "gbdt_x_te_brier": 0.18251,
+          "midas_linear_nll": 0.65834,
+          "midas_linear_brier": 0.23307,
+          "stacked_nll": 0.53643,
+          "stacked_brier": 0.18159,
+          "bayes_oracle_nll": 0.49733,
+          "bayes_oracle_brier": 0.16788
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.55783,
+          "gbdt_x_brier": 0.18892,
+          "gbdt_x_te_nll": 0.56007,
+          "gbdt_x_te_brier": 0.18951,
+          "midas_linear_nll": 0.6679,
+          "midas_linear_brier": 0.23732,
+          "stacked_nll": 0.55829,
+          "stacked_brier": 0.18914,
+          "bayes_oracle_nll": 0.52909,
+          "bayes_oracle_brier": 0.17734
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.54685,
+          "gbdt_x_brier": 0.18528,
+          "gbdt_x_te_nll": 0.54983,
+          "gbdt_x_te_brier": 0.18643,
+          "midas_linear_nll": 0.66137,
+          "midas_linear_brier": 0.23444,
+          "stacked_nll": 0.54688,
+          "stacked_brier": 0.18529,
+          "bayes_oracle_nll": 0.5123,
+          "bayes_oracle_brier": 0.17187
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 0.0616,
+          "stacked_max_rhat": 1.0075,
+          "stacked_div": 0,
+          "stacked_sec": 5.98,
+          "midas_sigma_alpha": 0.0656,
+          "midas_max_rhat": 1.0316,
+          "midas_sec": 7.33
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 0.1262,
+          "stacked_max_rhat": 1.0343,
+          "stacked_div": 0,
+          "stacked_sec": 6.03,
+          "midas_sigma_alpha": 0.133,
+          "midas_max_rhat": 1.023,
+          "midas_sec": 7.86
+        }
+      ]
+    },
+    {
+      "gamma_nl": 1.6,
+      "sigma_alpha": 0.5,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.54081,
+          "gbdt_x_brier": 0.1824,
+          "gbdt_x_te_nll": 0.54536,
+          "gbdt_x_te_brier": 0.18432,
+          "midas_linear_nll": 0.65245,
+          "midas_linear_brier": 0.23054,
+          "stacked_nll": 0.54081,
+          "stacked_brier": 0.18228,
+          "bayes_oracle_nll": 0.51503,
+          "bayes_oracle_brier": 0.17263
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.57114,
+          "gbdt_x_brier": 0.19417,
+          "gbdt_x_te_nll": 0.57419,
+          "gbdt_x_te_brier": 0.19476,
+          "midas_linear_nll": 0.65619,
+          "midas_linear_brier": 0.23181,
+          "stacked_nll": 0.57235,
+          "stacked_brier": 0.19466,
+          "bayes_oracle_nll": 0.5305,
+          "bayes_oracle_brier": 0.17836
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.56036,
+          "gbdt_x_brier": 0.19141,
+          "gbdt_x_te_nll": 0.55128,
+          "gbdt_x_te_brier": 0.1876,
+          "midas_linear_nll": 0.64374,
+          "midas_linear_brier": 0.22631,
+          "stacked_nll": 0.55043,
+          "stacked_brier": 0.18752,
+          "bayes_oracle_nll": 0.50134,
+          "bayes_oracle_brier": 0.16848
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.54825,
+          "gbdt_x_brier": 0.18617,
+          "gbdt_x_te_nll": 0.53838,
+          "gbdt_x_te_brier": 0.18173,
+          "midas_linear_nll": 0.63246,
+          "midas_linear_brier": 0.22097,
+          "stacked_nll": 0.53212,
+          "stacked_brier": 0.17957,
+          "bayes_oracle_nll": 0.49878,
+          "bayes_oracle_brier": 0.16648
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.5571,
+          "gbdt_x_brier": 0.18932,
+          "gbdt_x_te_nll": 0.55431,
+          "gbdt_x_te_brier": 0.18788,
+          "midas_linear_nll": 0.64696,
+          "midas_linear_brier": 0.22774,
+          "stacked_nll": 0.5513,
+          "stacked_brier": 0.18696,
+          "bayes_oracle_nll": 0.51242,
+          "bayes_oracle_brier": 0.1719
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 0.4713,
+          "stacked_max_rhat": 1.0108,
+          "stacked_div": 0,
+          "stacked_sec": 5.89,
+          "midas_sigma_alpha": 0.3703,
+          "midas_max_rhat": 1.0037,
+          "midas_sec": 7.29
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 0.4364,
+          "stacked_max_rhat": 1.0122,
+          "stacked_div": 0,
+          "stacked_sec": 5.85,
+          "midas_sigma_alpha": 0.3307,
+          "midas_max_rhat": 1.0069,
+          "midas_sec": 7.18
+        }
+      ]
+    },
+    {
+      "gamma_nl": 1.6,
+      "sigma_alpha": 1.0,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.56139,
+          "gbdt_x_brier": 0.19059,
+          "gbdt_x_te_nll": 0.56189,
+          "gbdt_x_te_brier": 0.19024,
+          "midas_linear_nll": 0.65954,
+          "midas_linear_brier": 0.23377,
+          "stacked_nll": 0.56251,
+          "stacked_brier": 0.19087,
+          "bayes_oracle_nll": 0.53771,
+          "bayes_oracle_brier": 0.1813
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.56812,
+          "gbdt_x_brier": 0.1926,
+          "gbdt_x_te_nll": 0.58957,
+          "gbdt_x_te_brier": 0.20004,
+          "midas_linear_nll": 0.65568,
+          "midas_linear_brier": 0.23144,
+          "stacked_nll": 0.5668,
+          "stacked_brier": 0.19152,
+          "bayes_oracle_nll": 0.5273,
+          "bayes_oracle_brier": 0.17634
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.55858,
+          "gbdt_x_brier": 0.19081,
+          "gbdt_x_te_nll": 0.51578,
+          "gbdt_x_te_brier": 0.1725,
+          "midas_linear_nll": 0.61812,
+          "midas_linear_brier": 0.21466,
+          "stacked_nll": 0.51703,
+          "stacked_brier": 0.17295,
+          "bayes_oracle_nll": 0.4834,
+          "bayes_oracle_brier": 0.16077
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.57084,
+          "gbdt_x_brier": 0.19441,
+          "gbdt_x_te_nll": 0.52231,
+          "gbdt_x_te_brier": 0.17449,
+          "midas_linear_nll": 0.60477,
+          "midas_linear_brier": 0.20898,
+          "stacked_nll": 0.52061,
+          "stacked_brier": 0.17349,
+          "bayes_oracle_nll": 0.48085,
+          "bayes_oracle_brier": 0.15876
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.56455,
+          "gbdt_x_brier": 0.19204,
+          "gbdt_x_te_nll": 0.54883,
+          "gbdt_x_te_brier": 0.18485,
+          "midas_linear_nll": 0.63521,
+          "midas_linear_brier": 0.22248,
+          "stacked_nll": 0.54211,
+          "stacked_brier": 0.18234,
+          "bayes_oracle_nll": 0.50727,
+          "bayes_oracle_brier": 0.16927
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 0.9039,
+          "stacked_max_rhat": 1.0117,
+          "stacked_div": 0,
+          "stacked_sec": 6.01,
+          "midas_sigma_alpha": 0.7636,
+          "midas_max_rhat": 1.0115,
+          "midas_sec": 7.91
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 0.8779,
+          "stacked_max_rhat": 1.0127,
+          "stacked_div": 0,
+          "stacked_sec": 6.14,
+          "midas_sigma_alpha": 0.7303,
+          "midas_max_rhat": 1.0084,
+          "midas_sec": 7.27
+        }
+      ]
+    },
+    {
+      "gamma_nl": 1.6,
+      "sigma_alpha": 1.8,
+      "buckets": {
+        "unseen (0)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.60948,
+          "gbdt_x_brier": 0.21146,
+          "gbdt_x_te_nll": 0.62668,
+          "gbdt_x_te_brier": 0.21833,
+          "midas_linear_nll": 0.67714,
+          "midas_linear_brier": 0.24217,
+          "stacked_nll": 0.61035,
+          "stacked_brier": 0.21157,
+          "bayes_oracle_nll": 0.59144,
+          "bayes_oracle_brier": 0.20466
+        },
+        "sparse (1-5)": {
+          "n_test": 880.0,
+          "gbdt_x_nll": 0.61216,
+          "gbdt_x_brier": 0.21181,
+          "gbdt_x_te_nll": 0.60148,
+          "gbdt_x_te_brier": 0.20209,
+          "midas_linear_nll": 0.62377,
+          "midas_linear_brier": 0.21718,
+          "stacked_nll": 0.55287,
+          "stacked_brier": 0.18609,
+          "bayes_oracle_nll": 0.50574,
+          "bayes_oracle_brier": 0.16876
+        },
+        "moderate (6-20)": {
+          "n_test": 840.0,
+          "gbdt_x_nll": 0.60287,
+          "gbdt_x_brier": 0.20915,
+          "gbdt_x_te_nll": 0.48418,
+          "gbdt_x_te_brier": 0.15945,
+          "midas_linear_nll": 0.554,
+          "midas_linear_brier": 0.18691,
+          "stacked_nll": 0.47289,
+          "stacked_brier": 0.15455,
+          "bayes_oracle_nll": 0.43802,
+          "bayes_oracle_brier": 0.14261
+        },
+        "dense (>20)": {
+          "n_test": 600.0,
+          "gbdt_x_nll": 0.59164,
+          "gbdt_x_brier": 0.20379,
+          "gbdt_x_te_nll": 0.46024,
+          "gbdt_x_te_brier": 0.14844,
+          "midas_linear_nll": 0.53214,
+          "midas_linear_brier": 0.178,
+          "stacked_nll": 0.46363,
+          "stacked_brier": 0.15028,
+          "bayes_oracle_nll": 0.41719,
+          "bayes_oracle_brier": 0.13229
+        },
+        "overall": {
+          "n_test": 2920.0,
+          "gbdt_x_nll": 0.60472,
+          "gbdt_x_brier": 0.20932,
+          "gbdt_x_te_nll": 0.54389,
+          "gbdt_x_te_brier": 0.18214,
+          "midas_linear_nll": 0.59584,
+          "midas_linear_brier": 0.20556,
+          "stacked_nll": 0.52334,
+          "stacked_brier": 0.17489,
+          "bayes_oracle_nll": 0.48567,
+          "bayes_oracle_brier": 0.16112
+        }
+      },
+      "diagnostics": [
+        {
+          "rep": 0,
+          "stacked_sigma_alpha": 1.3774,
+          "stacked_max_rhat": 1.0145,
+          "stacked_div": 0,
+          "stacked_sec": 6.15,
+          "midas_sigma_alpha": 1.2705,
+          "midas_max_rhat": 1.0114,
+          "midas_sec": 7.57
+        },
+        {
+          "rep": 1,
+          "stacked_sigma_alpha": 1.4923,
+          "stacked_max_rhat": 1.0458,
+          "stacked_div": 0,
+          "stacked_sec": 6.58,
+          "midas_sigma_alpha": 1.3287,
+          "midas_max_rhat": 1.0147,
+          "midas_sec": 8.19
+        }
+      ]
+    }
+  ],
+  "density_ladder": [
+    {
+      "n_train_per_entity": 1,
+      "n_train_total": 200,
+      "sigma_alpha": 1.1,
+      "gamma_nl": 1.4,
+      "known_nll": {
+        "gbdt_x": 0.71836,
+        "gbdt_x_te": 0.70552,
+        "midas_linear": 0.75972,
+        "stacked": 0.75965,
+        "bayes_oracle": 0.55823
+      },
+      "unseen_nll": {
+        "gbdt_x": 0.72586,
+        "gbdt_x_te": 0.71043,
+        "midas_linear": 0.71229,
+        "stacked": 0.67491,
+        "bayes_oracle": 0.54742
+      },
+      "stacked_sigma_alpha": 3.111,
+      "stacked_max_rhat": 1.0114,
+      "stacked_sec": 2.64
+    },
+    {
+      "n_train_per_entity": 2,
+      "n_train_total": 400,
+      "sigma_alpha": 1.1,
+      "gamma_nl": 1.4,
+      "known_nll": {
+        "gbdt_x": 0.68705,
+        "gbdt_x_te": 0.73413,
+        "midas_linear": 0.68232,
+        "stacked": 0.64031,
+        "bayes_oracle": 0.53249
+      },
+      "unseen_nll": {
+        "gbdt_x": 0.72963,
+        "gbdt_x_te": 0.80882,
+        "midas_linear": 0.71848,
+        "stacked": 0.69683,
+        "bayes_oracle": 0.58009
+      },
+      "stacked_sigma_alpha": 1.1669,
+      "stacked_max_rhat": 1.0128,
+      "stacked_sec": 2.29
+    },
+    {
+      "n_train_per_entity": 4,
+      "n_train_total": 800,
+      "sigma_alpha": 1.1,
+      "gamma_nl": 1.4,
+      "known_nll": {
+        "gbdt_x": 0.65827,
+        "gbdt_x_te": 0.66759,
+        "midas_linear": 0.66582,
+        "stacked": 0.63897,
+        "bayes_oracle": 0.55967
+      },
+      "unseen_nll": {
+        "gbdt_x": 0.61592,
+        "gbdt_x_te": 0.63419,
+        "midas_linear": 0.66634,
+        "stacked": 0.6207,
+        "bayes_oracle": 0.55069
+      },
+      "stacked_sigma_alpha": 1.409,
+      "stacked_max_rhat": 1.01,
+      "stacked_sec": 2.55
+    },
+    {
+      "n_train_per_entity": 8,
+      "n_train_total": 1600,
+      "sigma_alpha": 1.1,
+      "gamma_nl": 1.4,
+      "known_nll": {
+        "gbdt_x": 0.64889,
+        "gbdt_x_te": 0.60652,
+        "midas_linear": 0.64212,
+        "stacked": 0.60583,
+        "bayes_oracle": 0.53414
+      },
+      "unseen_nll": {
+        "gbdt_x": 0.62346,
+        "gbdt_x_te": 0.63023,
+        "midas_linear": 0.66934,
+        "stacked": 0.62253,
+        "bayes_oracle": 0.5507
+      },
+      "stacked_sigma_alpha": 0.9839,
+      "stacked_max_rhat": 1.011,
+      "stacked_sec": 3.12
+    },
+    {
+      "n_train_per_entity": 16,
+      "n_train_total": 3200,
+      "sigma_alpha": 1.1,
+      "gamma_nl": 1.4,
+      "known_nll": {
+        "gbdt_x": 0.61923,
+        "gbdt_x_te": 0.54997,
+        "midas_linear": 0.61196,
+        "stacked": 0.54542,
+        "bayes_oracle": 0.48703
+      },
+      "unseen_nll": {
+        "gbdt_x": 0.6193,
+        "gbdt_x_te": 0.61791,
+        "midas_linear": 0.68196,
+        "stacked": 0.62016,
+        "bayes_oracle": 0.5812
+      },
+      "stacked_sigma_alpha": 1.0464,
+      "stacked_max_rhat": 1.011,
+      "stacked_sec": 4.23
+    },
+    {
+      "n_train_per_entity": 32,
+      "n_train_total": 6400,
+      "sigma_alpha": 1.1,
+      "gamma_nl": 1.4,
+      "known_nll": {
+        "gbdt_x": 0.61162,
+        "gbdt_x_te": 0.53608,
+        "midas_linear": 0.60556,
+        "stacked": 0.53333,
+        "bayes_oracle": 0.49355
+      },
+      "unseen_nll": {
+        "gbdt_x": 0.60457,
+        "gbdt_x_te": 0.60793,
+        "midas_linear": 0.67209,
+        "stacked": 0.60713,
+        "bayes_oracle": 0.56611
+      },
+      "stacked_sigma_alpha": 1.0267,
+      "stacked_max_rhat": 1.0141,
+      "stacked_sec": 6.73
+    },
+    {
+      "n_train_per_entity": 64,
+      "n_train_total": 12800,
+      "sigma_alpha": 1.1,
+      "gamma_nl": 1.4,
+      "known_nll": {
+        "gbdt_x": 0.59547,
+        "gbdt_x_te": 0.52196,
+        "midas_linear": 0.60896,
+        "stacked": 0.52297,
+        "bayes_oracle": 0.49578
+      },
+      "unseen_nll": {
+        "gbdt_x": 0.61144,
+        "gbdt_x_te": 0.60786,
+        "midas_linear": 0.66151,
+        "stacked": 0.61099,
+        "bayes_oracle": 0.58144
+      },
+      "stacked_sigma_alpha": 0.9319,
+      "stacked_max_rhat": 1.0165,
+      "stacked_sec": 11.22
+    }
+  ]
+}
