@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Render 4-panel DAIRA-20 Cannon 2 Run-1 summary figure (`fig14_daira20_cannon2_confirmatory.png`).
 
-Reads `docs/daira20_results/cannon2_summary.json` (Run-1 executed on frozen checkpoint `c370ce1`)
-and renders matched marginal binary NLL comparisons with paired cluster bootstrap 95% CIs and
-explicit execution-status + provenance annotations.
+Reads `docs/daira20_results/cannon2_summary.json` (Run-1 numerical JSON preserved; executed based
+on `c370ce1` plus documented in-session adapter/executor changes) and renders matched marginal
+binary NLL comparisons with paired cluster bootstrap 95% CIs and provenance annotations.
 """
 
 from __future__ import annotations
@@ -137,7 +137,7 @@ def plot_cannon2_figure(res: dict[str, Any], out_path: Path = FIG_OUT) -> None:
     ax.text(
         0.025,
         0.96,
-        f"20-block chronological paired bootstrap 95% CI (945 dup IDs cleaned):\n"
+        f"Historical Run-1 20-block bootstrap 95% CI (945 dup IDs; 10/4,435 shift blocks in v1.1.2):\n"
         f"  vs Summary: {_fmt_rel(q3['bootstrap_vs_summary'])}\n"
         f"  vs Equal-Info Frozen BT: {_fmt_rel(q3['bootstrap_vs_domain'])}\n"
         f"  vs Richer-Info Pre-Game Glicko Ref: {_fmt_rel(q3['bootstrap_vs_richer_info_glicko'])}",
@@ -253,18 +253,18 @@ def plot_cannon2_figure(res: dict[str, Any], out_path: Path = FIG_OUT) -> None:
 
     contract_short = str(res.get("meta", {}).get("contract_commit", "c370ce1"))[:7]
     fig.suptitle(
-        f"DAIRA-20 Cannon 2 (Run-1 @ {contract_short}): Pre-Registered Core-Engine Audit (v0.1.1)",
-        fontsize=14.0,
+        f"DAIRA-20 Cannon 2 (Run-1 based on {contract_short} + adapter/executor changes): Core-Engine Audit (v0.1.1)",
+        fontsize=13.4,
         fontweight="bold",
         y=0.982,
     )
     fig.text(
         0.5,
         0.008,
-        "Provenance: Run-1 based on c370ce1 + documented in-session executor/adapter changes (2026-12-07 21:50 UTC) prior to R02 return. "
-        "All v1.1.2 finite repairs (R02-F01..F05) + Upgrade #4 verified on synthetic tests; Run-1 artifacts preserved verbatim.",
+        f"Provenance: Run-1 based on {contract_short} plus documented in-session executor/adapter changes (2026-12-07 21:50 UTC) prior to R02 return. "
+        "Run-1 numerical JSON preserved; figure annotations corrected. Q3 CIs are historical Run-1 intervals.",
         ha="center",
-        fontsize=8.6,
+        fontsize=8.5,
         color="#475569",
         style="italic",
     )

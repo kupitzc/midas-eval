@@ -1,0 +1,1850 @@
+{
+  "artifact": "DAIRA20_Q6_ACCEPTED_ARM_IDENTITY_MAP",
+  "source_file": "Cipriani_GRISELDA_2018.xlsx",
+  "source_doi": "10.17632/83rthbp8ys.2",
+  "source_sha256": "16743cadb138a9fe35561c49c6c32aee382d236a49ae5063cce5385707c00afc",
+  "sheet_name": "DATA",
+  "header_row": 3,
+  "n_valid_source_arms": 1086,
+  "n_accepted_repeated_groups": 64,
+  "n_accepted_repeated_source_rows": 140,
+  "n_quarantined_collision_groups": 0,
+  "accepted_groups": [
+    {
+      "study_id": "003-008 (FDA)",
+      "canonical_drug": "mirtazapine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 60,
+      "pooled_responders": 18,
+      "source_rows": [
+        {
+          "excel_row": 629,
+          "raw_drug": "mirtazapine 15mg",
+          "no_randomised": 30,
+          "responders": 8,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 630,
+          "raw_drug": "mirtazapine 30mg",
+          "no_randomised": 30,
+          "responders": 10,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "003-042",
+      "canonical_drug": "mirtazapine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 210,
+      "pooled_responders": 85,
+      "source_rows": [
+        {
+          "excel_row": 632,
+          "raw_drug": "mirtazapine 15mg",
+          "no_randomised": 70,
+          "responders": 30,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 633,
+          "raw_drug": "mirtazapine 30mg",
+          "no_randomised": 70,
+          "responders": 27,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 634,
+          "raw_drug": "mirtazapine 45mg",
+          "no_randomised": 70,
+          "responders": 28,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "03A0A-004A (FDA)",
+      "canonical_drug": "nefazodone",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 160,
+      "pooled_responders": 55,
+      "source_rows": [
+        {
+          "excel_row": 685,
+          "raw_drug": "nefazodone 150-300mg",
+          "no_randomised": 80,
+          "responders": 26,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 686,
+          "raw_drug": "nefazodone 300-600mg",
+          "no_randomised": 80,
+          "responders": 29,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Alvarez2012 (11492A, NCT00839423)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 210,
+      "pooled_responders": 147,
+      "source_rows": [
+        {
+          "excel_row": 1156,
+          "raw_drug": "vortioxetine 5mg",
+          "no_randomised": 109,
+          "responders": 78,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1157,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 101,
+          "responders": 69,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Ansseau1989a",
+      "canonical_drug": "milnacipran",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 95,
+      "pooled_responders": 53,
+      "source_rows": [
+        {
+          "excel_row": 544,
+          "raw_drug": "milnacipran 50mg",
+          "no_randomised": 47,
+          "responders": 23,
+          "weeks": "4",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 545,
+          "raw_drug": "milnacipran 100mg",
+          "no_randomised": 48,
+          "responders": 30,
+          "weeks": "4",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Ansseau1991",
+      "canonical_drug": "milnacipran",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 85,
+      "pooled_responders": 56,
+      "source_rows": [
+        {
+          "excel_row": 550,
+          "raw_drug": "milnacipran 150mg",
+          "no_randomised": 42,
+          "responders": 31,
+          "weeks": "4",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 551,
+          "raw_drug": "milnacipran 200mg",
+          "no_randomised": 43,
+          "responders": 25,
+          "weeks": "4",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Asnis2013 (LVM-MD-01, NCT00969709)",
+      "canonical_drug": "levomilnacipran",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 545,
+      "pooled_responders": 203,
+      "source_rows": [
+        {
+          "excel_row": 534,
+          "raw_drug": "levomilnacipran 40mg",
+          "no_randomised": 181,
+          "responders": 64,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 535,
+          "raw_drug": "levomilnacipran 80mg",
+          "no_randomised": 181,
+          "responders": 66,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 536,
+          "raw_drug": "levomilnacipran 120mg",
+          "no_randomised": 183,
+          "responders": 73,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Bakish2014 (LVM-MD-10, NCT01377194)",
+      "canonical_drug": "levomilnacipran",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 379,
+      "pooled_responders": 156,
+      "source_rows": [
+        {
+          "excel_row": 540,
+          "raw_drug": "levomilnacipran 40mg",
+          "no_randomised": 190,
+          "responders": 83,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 541,
+          "raw_drug": "levomilnacipran 80mg",
+          "no_randomised": 189,
+          "responders": 73,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Baldwin2012 (11984A, NCT00635219)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 312,
+      "pooled_responders": 174,
+      "source_rows": [
+        {
+          "excel_row": 1165,
+          "raw_drug": "vortioxetine 5mg",
+          "no_randomised": 159,
+          "responders": 87,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1166,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 153,
+          "responders": 87,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Boulenger2014 (13267A, NCT01140906)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 303,
+      "pooled_responders": 178,
+      "source_rows": [
+        {
+          "excel_row": 1175,
+          "raw_drug": "vortioxetine 15mg",
+          "no_randomised": 152,
+          "responders": 85,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1176,
+          "raw_drug": "vortioxetine 20mg",
+          "no_randomised": 151,
+          "responders": 93,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Boyer2008 (Study 333, NCT00300378)(EUCTR2005-005463-28, 3151A1-333-EU)",
+      "canonical_drug": "desvenlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 324,
+      "pooled_responders": 207,
+      "source_rows": [
+        {
+          "excel_row": 218,
+          "raw_drug": "desvenlafaxine 50mg",
+          "no_randomised": 166,
+          "responders": 107,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 219,
+          "raw_drug": "desvenlafaxine 100mg",
+          "no_randomised": 158,
+          "responders": 100,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Burke2002 (SCT-MD-01)",
+      "canonical_drug": "escitalopram",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 252,
+      "pooled_responders": 102,
+      "source_rows": [
+        {
+          "excel_row": 296,
+          "raw_drug": "escitalopram 10mg",
+          "no_randomised": 124,
+          "responders": 47,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 297,
+          "raw_drug": "escitalopram 20mg",
+          "no_randomised": 128,
+          "responders": 55,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Clayton2015",
+      "canonical_drug": "desvenlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 618,
+      "pooled_responders": 274,
+      "source_rows": [
+        {
+          "excel_row": 238,
+          "raw_drug": "desvenlafaxine 50mg",
+          "no_randomised": 306,
+          "responders": 131,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 239,
+          "raw_drug": "desvenlafaxine 100mg",
+          "no_randomised": 312,
+          "responders": 143,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Cunningham1997 (VEN XR 208 - FDA)",
+      "canonical_drug": "venlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 193,
+      "pooled_responders": 104,
+      "source_rows": [
+        {
+          "excel_row": 1054,
+          "raw_drug": "venlafaxine XR 75-150mg",
+          "no_randomised": 97,
+          "responders": 60,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1055,
+          "raw_drug": "venlafaxine IR 75-150mg",
+          "no_randomised": 96,
+          "responders": 44,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "D'Amico1990 (FDA 030-A2-0007)",
+      "canonical_drug": "nefazodone",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 94,
+      "pooled_responders": 40,
+      "source_rows": [
+        {
+          "excel_row": 658,
+          "raw_drug": "nefazodone 200mg",
+          "no_randomised": 47,
+          "responders": 24,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 659,
+          "raw_drug": "nefazodone 300mg",
+          "no_randomised": 47,
+          "responders": 16,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Detke2004 (HMAY Study Group A)",
+      "canonical_drug": "duloxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 188,
+      "pooled_responders": 126,
+      "source_rows": [
+        {
+          "excel_row": 260,
+          "raw_drug": "duloxetine 80mg",
+          "no_randomised": 95,
+          "responders": 60,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 261,
+          "raw_drug": "duloxetine 120mg",
+          "no_randomised": 93,
+          "responders": 66,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Dunner1992 (PAR 29060.09)",
+      "canonical_drug": "paroxetine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 316,
+      "pooled_responders": 135,
+      "source_rows": [
+        {
+          "excel_row": 772,
+          "raw_drug": "paroxetine 20mg",
+          "no_randomised": 106,
+          "responders": 48,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 773,
+          "raw_drug": "paroxetine 30mg",
+          "no_randomised": 104,
+          "responders": 45,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 774,
+          "raw_drug": "paroxetine 40mg",
+          "no_randomised": 106,
+          "responders": 42,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "FDA 246 (SB 659746-003)",
+      "canonical_drug": "vilazodone",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 243,
+      "pooled_responders": 109,
+      "source_rows": [
+        {
+          "excel_row": 1138,
+          "raw_drug": "vilazodone 10mg",
+          "no_randomised": 120,
+          "responders": 53,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 1139,
+          "raw_drug": "vilazodone 20mg",
+          "no_randomised": 123,
+          "responders": 56,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "FDA 248 (SB 659746-002)",
+      "canonical_drug": "vilazodone",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 265,
+      "pooled_responders": 133,
+      "source_rows": [
+        {
+          "excel_row": 1144,
+          "raw_drug": "vilazodone 10mg",
+          "no_randomised": 133,
+          "responders": 70,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 1145,
+          "raw_drug": "vilazodone 20mg",
+          "no_randomised": 132,
+          "responders": 63,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Fabre1995 (SER 103 FDA)",
+      "canonical_drug": "sertraline",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 278,
+      "pooled_responders": 99,
+      "source_rows": [
+        {
+          "excel_row": 950,
+          "raw_drug": "sertraline 50mg",
+          "no_randomised": 95,
+          "responders": 38,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 951,
+          "raw_drug": "sertraline 100mg",
+          "no_randomised": 92,
+          "responders": 34,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 952,
+          "raw_drug": "sertraline 200mg",
+          "no_randomised": 91,
+          "responders": 27,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Feighner1999 (Study 91206 FDA)",
+      "canonical_drug": "citalopram",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 390,
+      "pooled_responders": 214,
+      "source_rows": [
+        {
+          "excel_row": 182,
+          "raw_drug": "citalopram 20mg",
+          "no_randomised": 130,
+          "responders": 61,
+          "weeks": "6",
+          "response_def": "*",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 183,
+          "raw_drug": "citalopram 40mg",
+          "no_randomised": 131,
+          "responders": 80,
+          "weeks": "6",
+          "response_def": "*",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 184,
+          "raw_drug": "citalopram 60mg",
+          "no_randomised": 129,
+          "responders": 73,
+          "weeks": "6",
+          "response_def": "*",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Fontaine1994 (FDA 03A0A-003)",
+      "canonical_drug": "nefazodone",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 90,
+      "pooled_responders": 41,
+      "source_rows": [
+        {
+          "excel_row": 665,
+          "raw_drug": "nefazodone 50-250mg",
+          "no_randomised": 46,
+          "responders": 16,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 666,
+          "raw_drug": "nefazodone 100-500mg",
+          "no_randomised": 44,
+          "responders": 25,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Golden2002a (29060/448)",
+      "canonical_drug": "paroxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 212,
+      "pooled_responders": 106,
+      "source_rows": [
+        {
+          "excel_row": 796,
+          "raw_drug": "paroxetine 25-62.5mg",
+          "no_randomised": 106,
+          "responders": 57,
+          "weeks": "12",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 797,
+          "raw_drug": "paroxetine 20-50mg",
+          "no_randomised": 106,
+          "responders": 49,
+          "weeks": "12",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Golden2002b (29060/449)",
+      "canonical_drug": "paroxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 220,
+      "pooled_responders": 117,
+      "source_rows": [
+        {
+          "excel_row": 799,
+          "raw_drug": "paroxetine 25-62.5mg",
+          "no_randomised": 108,
+          "responders": 61,
+          "weeks": "12",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 800,
+          "raw_drug": "paroxetine 20-50mg",
+          "no_randomised": 112,
+          "responders": 56,
+          "weeks": "12",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Goldstein2004a (HMAT - Study Group A, ID#4091)",
+      "canonical_drug": "duloxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 175,
+      "pooled_responders": 52,
+      "source_rows": [
+        {
+          "excel_row": 248,
+          "raw_drug": "duloxetine 40mg",
+          "no_randomised": 91,
+          "responders": 24,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 249,
+          "raw_drug": "duloxetine 80mg",
+          "no_randomised": 84,
+          "responders": 28,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Goldstein2004b (HMAT  - Study Group B, ID#4091)",
+      "canonical_drug": "duloxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 177,
+      "pooled_responders": 81,
+      "source_rows": [
+        {
+          "excel_row": 252,
+          "raw_drug": "duloxetine 40mg",
+          "no_randomised": 86,
+          "responders": 37,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 253,
+          "raw_drug": "duloxetine 80mg",
+          "no_randomised": 91,
+          "responders": 44,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Guelfi1998",
+      "canonical_drug": "milnacipran",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 200,
+      "pooled_responders": 109,
+      "source_rows": [
+        {
+          "excel_row": 556,
+          "raw_drug": "milnacipran 100mg",
+          "no_randomised": 100,
+          "responders": 57,
+          "weeks": "12",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 557,
+          "raw_drug": "milnacipran 200mg",
+          "no_randomised": 100,
+          "responders": 52,
+          "weeks": "12",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Henigsberg2012 (305, NCT00735709)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 280,
+      "pooled_responders": 132,
+      "source_rows": [
+        {
+          "excel_row": 1169,
+          "raw_drug": "vortioxetine 5mg",
+          "no_randomised": 140,
+          "responders": 63,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1170,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 140,
+          "responders": 69,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Higuchi2009",
+      "canonical_drug": "duloxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 150,
+      "pooled_responders": 80,
+      "source_rows": [
+        {
+          "excel_row": 280,
+          "raw_drug": "duloxetine 40mg",
+          "no_randomised": 75,
+          "responders": 42,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 281,
+          "raw_drug": "duloxetine 60mg",
+          "no_randomised": 75,
+          "responders": 38,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Higuchi2011 (PCR112810, NCT00866294)",
+      "canonical_drug": "paroxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 244,
+      "pooled_responders": 146,
+      "source_rows": [
+        {
+          "excel_row": 838,
+          "raw_drug": "paroxetine 20-40mg",
+          "no_randomised": 83,
+          "responders": 47,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 839,
+          "raw_drug": "paroxetine 25-50mg",
+          "no_randomised": 161,
+          "responders": 99,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Hirayasu2011a",
+      "canonical_drug": "escitalopram",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 205,
+      "pooled_responders": 133,
+      "source_rows": [
+        {
+          "excel_row": 357,
+          "raw_drug": "escitalopram 10mg",
+          "no_randomised": 100,
+          "responders": 68,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 358,
+          "raw_drug": "escitalopram 20mg",
+          "no_randomised": 105,
+          "responders": 65,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Hirayasu2011b",
+      "canonical_drug": "escitalopram",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 240,
+      "pooled_responders": 115,
+      "source_rows": [
+        {
+          "excel_row": 361,
+          "raw_drug": "escitalopram 10mg",
+          "no_randomised": 121,
+          "responders": 60,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 362,
+          "raw_drug": "escitalopram 20mg",
+          "no_randomised": 119,
+          "responders": 55,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Jacobsen2015 (316, NCT01163266)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 305,
+      "pooled_responders": 110,
+      "source_rows": [
+        {
+          "excel_row": 1179,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 155,
+          "responders": 52,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1180,
+          "raw_drug": "vortioxetine 20mg",
+          "no_randomised": 150,
+          "responders": 58,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Jefferson2000 (29060/785)",
+      "canonical_drug": "citalopram",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 207,
+      "pooled_responders": 102,
+      "source_rows": [
+        {
+          "excel_row": 822,
+          "raw_drug": "citalopram 20mg",
+          "no_randomised": 107,
+          "responders": 54,
+          "weeks": "6",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 823,
+          "raw_drug": "citalopram 40mg",
+          "no_randomised": 100,
+          "responders": 48,
+          "weeks": "6",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Kamijima2013 (japicCTI-090733)",
+      "canonical_drug": "milnacipran",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 604,
+      "pooled_responders": 338,
+      "source_rows": [
+        {
+          "excel_row": 565,
+          "raw_drug": "milnacipran 100mg",
+          "no_randomised": 303,
+          "responders": 167,
+          "weeks": "9",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 566,
+          "raw_drug": "milnacipran 200mg",
+          "no_randomised": 301,
+          "responders": 171,
+          "weeks": "9",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Kennedy2014 (EudraCT 2009-011238-84, CL3-20098-069)",
+      "canonical_drug": "agomelatine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 275,
+      "pooled_responders": 141,
+      "source_rows": [
+        {
+          "excel_row": 51,
+          "raw_drug": "agomelatine 25mg",
+          "no_randomised": 138,
+          "responders": 70,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 52,
+          "raw_drug": "agomelatine 25-50mg",
+          "no_randomised": 137,
+          "responders": 71,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Khan1998",
+      "canonical_drug": "venlafaxine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 258,
+      "pooled_responders": 139,
+      "source_rows": [
+        {
+          "excel_row": 1069,
+          "raw_drug": "venlafaxine 75mg",
+          "no_randomised": 85,
+          "responders": 42,
+          "weeks": "8",
+          "response_def": "Much or very much improved on CGI",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1070,
+          "raw_drug": "venlafaxine 150mg",
+          "no_randomised": 90,
+          "responders": 48,
+          "weeks": "8",
+          "response_def": "Much or very much improved on CGI",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1071,
+          "raw_drug": "venlafaxine 200mg",
+          "no_randomised": 83,
+          "responders": 49,
+          "weeks": "8",
+          "response_def": "Much or very much improved on CGI",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Kinoshita2009",
+      "canonical_drug": "mirtazapine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 211,
+      "pooled_responders": 131,
+      "source_rows": [
+        {
+          "excel_row": 622,
+          "raw_drug": "mirtazapine 15mg",
+          "no_randomised": 70,
+          "responders": 45,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 623,
+          "raw_drug": "mirtazapine 30mg",
+          "no_randomised": 70,
+          "responders": 45,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 624,
+          "raw_drug": "mirtazapine 45mg",
+          "no_randomised": 71,
+          "responders": 41,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Liebowitz2008 (Study 332, NCT00277823)",
+      "canonical_drug": "desvenlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 299,
+      "pooled_responders": 155,
+      "source_rows": [
+        {
+          "excel_row": 215,
+          "raw_drug": "desvenlafaxine 50mg",
+          "no_randomised": 151,
+          "responders": 80,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 216,
+          "raw_drug": "desvenlafaxine 100mg",
+          "no_randomised": 148,
+          "responders": 75,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Mahableshwarkar2015a (315, NCT01153009)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 301,
+      "pooled_responders": 129,
+      "source_rows": [
+        {
+          "excel_row": 1182,
+          "raw_drug": "vortioxetine 15mg",
+          "no_randomised": 147,
+          "responders": 64,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1183,
+          "raw_drug": "vortioxetine 20mg",
+          "no_randomised": 154,
+          "responders": 65,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Mahableshwarkar2015b (317, NCT01179516)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 309,
+      "pooled_responders": 107,
+      "source_rows": [
+        {
+          "excel_row": 1186,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 157,
+          "responders": 54,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1187,
+          "raw_drug": "vortioxetine 15mg",
+          "no_randomised": 152,
+          "responders": 53,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Mathews2015 (NCT01473381)",
+      "canonical_drug": "vilazodone",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 583,
+      "pooled_responders": 319,
+      "source_rows": [
+        {
+          "excel_row": 1149,
+          "raw_drug": "vilazodone 20mg",
+          "no_randomised": 292,
+          "responders": 155,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 1150,
+          "raw_drug": "vilazodone 40mg",
+          "no_randomised": 291,
+          "responders": 164,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "McIntyre2014 (NCT01422213)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 404,
+      "pooled_responders": 212,
+      "source_rows": [
+        {
+          "excel_row": 1196,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 197,
+          "responders": 92,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1197,
+          "raw_drug": "vortioxetine 20mg",
+          "no_randomised": 207,
+          "responders": 120,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Mendels1995 (FDA 03A0A-004B)",
+      "canonical_drug": "nefazodone",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 160,
+      "pooled_responders": 83,
+      "source_rows": [
+        {
+          "excel_row": 672,
+          "raw_drug": "nefazodone 50-300mg",
+          "no_randomised": 80,
+          "responders": 38,
+          "weeks": "6",
+          "response_def": "Much or very much improved on CGI",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 673,
+          "raw_drug": "nefazodone 100-600mg",
+          "no_randomised": 80,
+          "responders": 45,
+          "weeks": "6",
+          "response_def": "Much or very much improved on CGI",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Montgomery1992 (Study 89303 FDA)",
+      "canonical_drug": "citalopram",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 134,
+      "pooled_responders": 67,
+      "source_rows": [
+        {
+          "excel_row": 179,
+          "raw_drug": "citalopram 20mg",
+          "no_randomised": 70,
+          "responders": 32,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 180,
+          "raw_drug": "citalopram 40mg",
+          "no_randomised": 64,
+          "responders": 35,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "NCT01255787 (EUCTR2010-022257-41, Lu AA21004/CCT-002, U1111-1117-6595, JapicCTI-101344, CTRI/2011/08/001963)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 448,
+      "pooled_responders": 226,
+      "source_rows": [
+        {
+          "excel_row": 1192,
+          "raw_drug": "vortioxetine 5mg",
+          "no_randomised": 144,
+          "responders": 70,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1193,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 150,
+          "responders": 80,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1194,
+          "raw_drug": "vortioxetine 20mg",
+          "no_randomised": 154,
+          "responders": 76,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "NCT01355081(japicCTI-111492, U1111-1120-9277)",
+      "canonical_drug": "vortioxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 242,
+      "pooled_responders": 117,
+      "source_rows": [
+        {
+          "excel_row": 1188,
+          "raw_drug": "vortioxetine 5mg",
+          "no_randomised": 119,
+          "responders": 61,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1189,
+          "raw_drug": "vortioxetine 10mg",
+          "no_randomised": 123,
+          "responders": 56,
+          "weeks": "8",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "NCT01808612",
+      "canonical_drug": "fluoxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 253,
+      "pooled_responders": 55,
+      "source_rows": [
+        {
+          "excel_row": 470,
+          "raw_drug": "fluoxetine 20mg",
+          "no_randomised": 169,
+          "responders": 40,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 471,
+          "raw_drug": "fluoxetine 40mg",
+          "no_randomised": 84,
+          "responders": 15,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Perahia2006 (HMAY - Study Group B)",
+      "canonical_drug": "duloxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 196,
+      "pooled_responders": 129,
+      "source_rows": [
+        {
+          "excel_row": 276,
+          "raw_drug": "duloxetine 80mg",
+          "no_randomised": 93,
+          "responders": 60,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 277,
+          "raw_drug": "duloxetine 120mg",
+          "no_randomised": 103,
+          "responders": 69,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Perahia2008b (HMCQ) (NCT00067912)",
+      "canonical_drug": "venlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 340,
+      "pooled_responders": 170,
+      "source_rows": [
+        {
+          "excel_row": 269,
+          "raw_drug": "venlafaxine 75mg",
+          "no_randomised": 169,
+          "responders": 81,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 270,
+          "raw_drug": "venlafaxine 150mg",
+          "no_randomised": 171,
+          "responders": 89,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Rapaport2003 (PAR487)",
+      "canonical_drug": "paroxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 210,
+      "pooled_responders": 142,
+      "source_rows": [
+        {
+          "excel_row": 802,
+          "raw_drug": "paroxetine 12.5-50mg",
+          "no_randomised": 104,
+          "responders": 75,
+          "weeks": "12",
+          "response_def": "Much or very much improved on CGI",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 803,
+          "raw_drug": "paroxetine 10-40mg",
+          "no_randomised": 106,
+          "responders": 67,
+          "weeks": "12",
+          "response_def": "Much or very much improved on CGI",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Rudolph1998 (VEN 600A-203 (FDA)",
+      "canonical_drug": "venlafaxine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 266,
+      "pooled_responders": 115,
+      "source_rows": [
+        {
+          "excel_row": 1076,
+          "raw_drug": "venlafaxine 75mg",
+          "no_randomised": 89,
+          "responders": 33,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1077,
+          "raw_drug": "venlafaxine 225mg",
+          "no_randomised": 89,
+          "responders": 42,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 1078,
+          "raw_drug": "venlafaxine 375mg",
+          "no_randomised": 88,
+          "responders": 40,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "SCT-MD-49 (NCT00668525)",
+      "canonical_drug": "escitalopram",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 657,
+      "pooled_responders": 239,
+      "source_rows": [
+        {
+          "excel_row": 378,
+          "raw_drug": "escitalopram 10mg",
+          "no_randomised": 325,
+          "responders": 116,
+          "weeks": "8",
+          "response_def": "*",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 379,
+          "raw_drug": "escitalopram 28mg",
+          "no_randomised": 332,
+          "responders": 123,
+          "weeks": "8",
+          "response_def": "*",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Stahl2010 (CAGO178A2302)",
+      "canonical_drug": "agomelatine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 337,
+      "pooled_responders": 141,
+      "source_rows": [
+        {
+          "excel_row": 14,
+          "raw_drug": "agomelatine 25mg",
+          "no_randomised": 168,
+          "responders": 74,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 15,
+          "raw_drug": "agomelatine 50mg",
+          "no_randomised": 169,
+          "responders": 67,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Study 045",
+      "canonical_drug": "reboxetine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 176,
+      "pooled_responders": 69,
+      "source_rows": [
+        {
+          "excel_row": 874,
+          "raw_drug": "reboxetine 4mg",
+          "no_randomised": 87,
+          "responders": 31,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 875,
+          "raw_drug": "reboxetine 8mg",
+          "no_randomised": 89,
+          "responders": 38,
+          "weeks": "6",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Study 205 (FDA) (WELL 205)",
+      "canonical_drug": "bupropion",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 359,
+      "pooled_responders": 135,
+      "source_rows": [
+        {
+          "excel_row": 161,
+          "raw_drug": "bupropion 200mg",
+          "no_randomised": 120,
+          "responders": 45,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 162,
+          "raw_drug": "bupropion 300mg",
+          "no_randomised": 120,
+          "responders": 43,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 163,
+          "raw_drug": "bupropion 400mg",
+          "no_randomised": 119,
+          "responders": 47,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "Study 62a (FDA) - MILD depression (Dunlop1990)",
+      "canonical_drug": "fluoxetine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 316,
+      "pooled_responders": 114,
+      "source_rows": [
+        {
+          "excel_row": 387,
+          "raw_drug": "fluoxetine 60mg",
+          "no_randomised": 104,
+          "responders": 34,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 388,
+          "raw_drug": "fluoxetine 40mg",
+          "no_randomised": 105,
+          "responders": 39,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 389,
+          "raw_drug": "fluoxetine 20mg",
+          "no_randomised": 107,
+          "responders": 41,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Study 62b (FDA) - MODERATE depression",
+      "canonical_drug": "fluoxetine",
+      "n_source_rows": 3,
+      "pooled_no_randomised": 308,
+      "pooled_responders": 104,
+      "source_rows": [
+        {
+          "excel_row": 391,
+          "raw_drug": "fluoxetine 60mg",
+          "no_randomised": 105,
+          "responders": 30,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 392,
+          "raw_drug": "fluoxetine 40mg",
+          "no_randomised": 103,
+          "responders": 37,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 393,
+          "raw_drug": "fluoxetine 20mg",
+          "no_randomised": 100,
+          "responders": 37,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Study 89306 (FDA)",
+      "canonical_drug": "citalopram",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 185,
+      "pooled_responders": 98,
+      "source_rows": [
+        {
+          "excel_row": 176,
+          "raw_drug": "citalopram 20mg",
+          "no_randomised": 88,
+          "responders": 48,
+          "weeks": "6",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 177,
+          "raw_drug": "citalopram 40mg",
+          "no_randomised": 97,
+          "responders": 50,
+          "weeks": "6",
+          "response_def": ">50% on MADRS",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Tourian2009 (NCT00384033)",
+      "canonical_drug": "desvenlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 315,
+      "pooled_responders": 132,
+      "source_rows": [
+        {
+          "excel_row": 225,
+          "raw_drug": "desvenlafaxine 50mg",
+          "no_randomised": 155,
+          "responders": 58,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 226,
+          "raw_drug": "desvenlafaxine 100mg",
+          "no_randomised": 160,
+          "responders": 74,
+          "weeks": "8",
+          "response_def": ">50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    },
+    {
+      "study_id": "VEN 600A-313 (FDA)",
+      "canonical_drug": "venlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 158,
+      "pooled_responders": 64,
+      "source_rows": [
+        {
+          "excel_row": 1029,
+          "raw_drug": "venlafaxine 75mg",
+          "no_randomised": 76,
+          "responders": 28,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 1030,
+          "raw_drug": "venlafaxine 200mg",
+          "no_randomised": 82,
+          "responders": 36,
+          "weeks": "6",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "VEN XR 367 (FDA)",
+      "canonical_drug": "venlafaxine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 165,
+      "pooled_responders": 89,
+      "source_rows": [
+        {
+          "excel_row": 1032,
+          "raw_drug": "venlafaxine 75mg",
+          "no_randomised": 83,
+          "responders": 48,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 1033,
+          "raw_drug": "venlafaxine 150mg",
+          "no_randomised": 82,
+          "responders": 41,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Wellbutrin 25",
+      "canonical_drug": "bupropion",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 85,
+      "pooled_responders": 38,
+      "source_rows": [
+        {
+          "excel_row": 158,
+          "raw_drug": "bupropion 300mg",
+          "no_randomised": 45,
+          "responders": 17,
+          "weeks": "4",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        },
+        {
+          "excel_row": 159,
+          "raw_drug": "bupropion 450mg",
+          "no_randomised": 40,
+          "responders": 21,
+          "weeks": "4",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "1"
+        }
+      ]
+    },
+    {
+      "study_id": "Zajecka2010 (CAGO178A2301) (NCT00411099)",
+      "canonical_drug": "agomelatine",
+      "n_source_rows": 2,
+      "pooled_no_randomised": 338,
+      "pooled_responders": 146,
+      "source_rows": [
+        {
+          "excel_row": 17,
+          "raw_drug": "agomelatine 25mg",
+          "no_randomised": 170,
+          "responders": 66,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "0"
+        },
+        {
+          "excel_row": 18,
+          "raw_drug": "agomelatine 50mg",
+          "no_randomised": 168,
+          "responders": 80,
+          "weeks": "8",
+          "response_def": ">=50% on HAMD",
+          "imputed_flag": "0"
+        }
+      ]
+    }
+  ]
+}

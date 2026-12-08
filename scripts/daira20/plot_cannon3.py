@@ -134,7 +134,7 @@ def plot_cannon3_figure(res: dict[str, Any], out_path: Path = FIG_OUT) -> None:
         vals=[q7["summary_nll_mean"], q7["secondary_l2_nll_mean"], q7["domain_nll_mean"], q7["midas_nll_mean"]],
         cols=["#94a3b8", "#cbd5e1", "#64748b", "#0f5c6e"],
         note_text=(
-            f"NON-CONFIRMATORY (CONVERGENCE_FAILED: 4/15 folds passed, M=3 funnel):\n"
+            f"NON-CONFIRMATORY (CONVERGENCE_FAILED: 4/15 folds passed, M=3; cause not established):\n"
             f"  Desc. vs Summary: {_fmt_rel(q7.get('bootstrap_vs_summary'))}\n"
             f"  Desc. vs HistGBDT: {_fmt_rel(q7.get('bootstrap_vs_domain'))} | vs L2: {_fmt_rel(q7.get('bootstrap_vs_secondary_l2'))}\n"
             f"  {seq_line}"
@@ -190,15 +190,8 @@ def plot_cannon3_figure(res: dict[str, Any], out_path: Path = FIG_OUT) -> None:
     # Panel D: U9 ProPublica COMPAS Recidivism Calibration Audit
     # ------------------------------------------------------------------
     u9 = res["U9"]
-    slopes = u9.get("subgroup_calibration_slopes") or {}
-    aa_sl = slopes.get("African-American")
-    ca_sl = slopes.get("Caucasian")
-    slope_str = (
-        f"Subgroup z-score slopes: AA={aa_sl['mean']:.2f} [{aa_sl['ci95_lo']:.2f},{aa_sl['ci95_hi']:.2f}], "
-        f"Cauc={ca_sl['mean']:.2f} [{ca_sl['ci95_lo']:.2f},{ca_sl['ci95_hi']:.2f}]"
-        if aa_sl and ca_sl
-        else "Subgroup slopes: unavailable"
-    )
+    # R04-F01: Do not present failed cross-fold mixture quantiles as subgroup credible intervals
+    slope_str = "Subgroup slope intervals omitted (unvalidated cross-fold mixture; no subgroup inference)"
     _plot_nll_panel(
         axes[1, 1],
         title=(
@@ -308,15 +301,15 @@ def plot_cannon3_figure(res: dict[str, Any], out_path: Path = FIG_OUT) -> None:
     )
     fig.text(
         0.5,
-        0.006,
-        f"Provenance: Pre-data v0.2 contract frozen at {contract_short} prior to Bucket A/B fetch (SHA-256 receipts in docs/daira20_results/). "
+        0.005,
+        f"Provenance: Pre-data v0.2 contract frozen at {contract_short} prior to Bucket A/B fetch (documented 2-invocation launch; batch meta records final U6 launch).\n"
         "Tier II denominator remains fixed at 10 (3 pilot + 3 blocked + 4 eligible: U3, U6, U8, U9); original 6/10 majority claim not demonstrated.",
         ha="center",
-        fontsize=8.4,
+        fontsize=8.2,
         color="#475569",
         style="italic",
     )
-    fig.tight_layout(rect=(0.0, 0.022, 1.0, 0.964))
+    fig.tight_layout(rect=(0.0, 0.032, 1.0, 0.964))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=180)
     plt.close(fig)
