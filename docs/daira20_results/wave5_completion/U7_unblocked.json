@@ -1,0 +1,75 @@
+{
+  "domain_id": "U7",
+  "wave": "wave5_bucket_c_unblocked",
+  "engine_upgrade": "Prentice (1978) cause-specific right-censored Adoption survival (`AgentMidas` compressed + zero_sum_non_centered) paired with hierarchical 4-class competing-cause multinomial (`build_categorical_outcome_midas_model`).",
+  "execution_status": "VALID_CONVERGED",
+  "vs_summary_band": "INTERMEDIATE",
+  "vs_domain_band": "NEAR-TIE",
+  "convergence_cause_specific_survival": {
+    "headline_vars": [
+      "mu_tok",
+      "sigma_tok",
+      "sigma_psi",
+      "sigma_task_tok",
+      "beta_dur_cov"
+    ],
+    "missing_vars": [],
+    "max_rhat": 1.016687952697094,
+    "min_ess_bulk": 382.1083977986779,
+    "min_ess_tail": 344.2746488480471,
+    "divergences": 0,
+    "passed_gate": true,
+    "failure_reasons": []
+  },
+  "convergence_competing_cause_multinomial": {
+    "headline_vars": [
+      "alpha_class",
+      "beta_class",
+      "sigma_grp_class"
+    ],
+    "missing_vars": [],
+    "max_rhat": 1.0121118777109557,
+    "min_ess_bulk": 528.1776832287247,
+    "min_ess_tail": 730.9595841611479,
+    "divergences": 0,
+    "passed_gate": true,
+    "failure_reasons": []
+  },
+  "n_train_intakes": 10686,
+  "n_test_intakes": 11236,
+  "train_adoption_event_rate": 0.5553060078607523,
+  "test_adoption_event_rate": 0.5857066571733713,
+  "summary_lpd_mean": -4.621805107947486,
+  "domain_lpd_mean": -4.609653422869776,
+  "midas_lpd_mean": -4.604423165422171,
+  "delta_lpd_vs_summary": 0.017381942525314997,
+  "delta_lpd_vs_domain": 0.005230257447605524,
+  "competing_cause_4class_nll": {
+    "summary": 0.9931121904025864,
+    "midas_multinomial": 0.8247635264450807,
+    "rel_gain_pct": 16.951625967783233
+  },
+  "bootstrap_vs_summary": {
+    "n_clusters": 365,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": -4.621805107947486,
+    "midas_mean": -4.604423165422171,
+    "diff_midas_minus_base": 0.017381942525314997,
+    "diff_se": 0.005084460161038527,
+    "diff_ci95_lo": 0.007306468591659043,
+    "diff_ci95_hi": 0.027649616154202684
+  },
+  "bootstrap_vs_domain": {
+    "n_clusters": 365,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": -4.609653422869776,
+    "midas_mean": -4.604423165422171,
+    "diff_midas_minus_base": 0.005230257447605524,
+    "diff_se": 0.0009129941169958717,
+    "diff_ci95_lo": 0.0035617939263619556,
+    "diff_ci95_hi": 0.007075030362638524
+  },
+  "elapsed_sec": 135.92
+}

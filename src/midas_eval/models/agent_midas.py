@@ -64,6 +64,9 @@ class AgentMidasConfig:
     compress_uncensored_compute: bool = False
     marginalize_task_effects: bool = False
     marginalize_gh_nodes: int = 31
+    model_effect_parameterization: str = "non_centered"
+    sigma_theta_prior_sd: float = 1.5
+    sigma_psi_prior_sd: float = 1.5
 
 
 def _resolve_cov_prior_sd(sd_spec: float | tuple[float, ...], n_cov: int, label: str) -> float | np.ndarray:
@@ -224,12 +227,23 @@ def build_agent_midas_model(
             sigma_tok = pm.HalfNormal("sigma_tok", sigma=1.0)
 
         # Model-level latent capability (theta) and compute (psi)
+        valid_param_modes = ("non_centered", "zero_sum_non_centered", "centered", "zero_sum_centered")
+        if cfg.model_effect_parameterization not in valid_param_modes:
+            raise ValueError(
+                f"model_effect_parameterization must be one of {valid_param_modes}; "
+                f"got {cfg.model_effect_parameterization!r}."
+            )
+        if not np.isfinite(cfg.sigma_theta_prior_sd) or cfg.sigma_theta_prior_sd <= 0.0:
+            raise ValueError(f"sigma_theta_prior_sd must be finite and > 0; got {cfg.sigma_theta_prior_sd}.")
+        if not np.isfinite(cfg.sigma_psi_prior_sd) or cfg.sigma_psi_prior_sd <= 0.0:
+            raise ValueError(f"sigma_psi_prior_sd must be finite and > 0; got {cfg.sigma_psi_prior_sd}.")
+
         if couple_effects:
             chol, corr, stds = pm.LKJCholeskyCov(
                 "model_chol",
                 n=2,
                 eta=cfg.lkj_eta,
-                sd_dist=pm.HalfNormal.dist(sigma=1.5),
+                sd_dist=pm.HalfNormal.dist(sigma=cfg.sigma_theta_prior_sd),
                 compute_corr=True,
             )
             pm.Deterministic("rho_model_cap_compute", corr[0, 1])
@@ -240,14 +254,32 @@ def build_agent_midas_model(
             theta_raw = model_eff[:, 0]
             psi_raw = model_eff[:, 1]
         else:
+            n_models = len(design.models)
+            mode = cfg.model_effect_parameterization
             if use_acc:
-                sigma_theta = pm.HalfNormal("sigma_theta", sigma=1.5)
-                z_theta = pm.Normal("z_theta", mu=0.0, sigma=1.0, dims="model")
-                theta_raw = z_theta * sigma_theta
+                sigma_theta = pm.HalfNormal("sigma_theta", sigma=float(cfg.sigma_theta_prior_sd))
+                if mode == "non_centered" or n_models <= 1:
+                    z_theta = pm.Normal("z_theta", mu=0.0, sigma=1.0, dims="model")
+                    theta_raw = z_theta * sigma_theta
+                elif mode == "zero_sum_non_centered":
+                    z_theta = pm.ZeroSumNormal("z_theta", sigma=1.0, dims="model")
+                    theta_raw = z_theta * sigma_theta
+                elif mode == "centered":
+                    theta_raw = pm.Normal("theta_raw", mu=0.0, sigma=sigma_theta, dims="model")
+                else:  # zero_sum_centered
+                    theta_raw = pm.ZeroSumNormal("theta_raw", sigma=sigma_theta, dims="model")
             if use_compute:
-                sigma_psi = pm.HalfNormal("sigma_psi", sigma=1.5)
-                z_psi = pm.Normal("z_psi", mu=0.0, sigma=1.0, dims="model")
-                psi_raw = z_psi * sigma_psi
+                sigma_psi = pm.HalfNormal("sigma_psi", sigma=float(cfg.sigma_psi_prior_sd))
+                if mode == "non_centered" or n_models <= 1:
+                    z_psi = pm.Normal("z_psi", mu=0.0, sigma=1.0, dims="model")
+                    psi_raw = z_psi * sigma_psi
+                elif mode == "zero_sum_non_centered":
+                    z_psi = pm.ZeroSumNormal("z_psi", sigma=1.0, dims="model")
+                    psi_raw = z_psi * sigma_psi
+                elif mode == "centered":
+                    psi_raw = pm.Normal("psi_raw", mu=0.0, sigma=sigma_psi, dims="model")
+                else:  # zero_sum_centered
+                    psi_raw = pm.ZeroSumNormal("psi_raw", sigma=sigma_psi, dims="model")
 
         if use_acc:
             theta = pm.Deterministic("theta", theta_raw, dims="model")

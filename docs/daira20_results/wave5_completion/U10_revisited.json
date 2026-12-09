@@ -1,0 +1,59 @@
+{
+  "domain_id": "U10",
+  "wave": "wave5_revisited_upgraded_engine",
+  "root_cause_diagnosis": "Wave 1 U10 2D LKJ failed convergence (Rhat=1.0509, ESS=66.6) because z_player ~ Normal(0,1) had no zero-sum identifiability constraint in pairwise differences theta[a] - theta[b], leaving 2 unidentified shifts.",
+  "repair_applied": "Upgraded ZeroSumNormal K-context LKJ-Cholesky pairwise manifold (`build_multi_context_pairwise_manifold_model`), marginal predictive NLL with unseen-player LKJ prior draws, paired bootstrap.",
+  "execution_status": "VALID_CONVERGED",
+  "vs_summary_band": "GAIN",
+  "vs_domain_band": "INTERMEDIATE",
+  "convergence": {
+    "max_rhat": 1.0104,
+    "min_ess_bulk": 365.1,
+    "min_ess_tail": 375.7,
+    "divergences": 0,
+    "passed_gate": true
+  },
+  "rho_shortcut_vs_noshortcut": {
+    "mean": 0.36193049777817426,
+    "ci95": [
+      -0.6852608869564691,
+      0.9648906417424408
+    ]
+  },
+  "summary_nll_mean": 1.0861758032611089,
+  "domain_nll_mean": 0.7103383831328457,
+  "midas_nll_mean": 0.6932208660782782,
+  "bootstrap_vs_summary": {
+    "n_original_units": 287,
+    "copies_per_unit_min": 1,
+    "copies_per_unit_max": 1,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 1.0861758032611089,
+    "midas_mean": 0.6932208660782782,
+    "diff_midas_minus_base": -0.3929549371828307,
+    "diff_se": 0.06169986361521845,
+    "diff_ci95_lo": -0.5132248013020704,
+    "diff_ci95_hi": -0.27838192006322043,
+    "rel_gain_point": 0.36177839351883184,
+    "rel_gain_ci95_lo": 0.2877977406825059,
+    "rel_gain_ci95_hi": 0.42492151981998527
+  },
+  "bootstrap_vs_domain": {
+    "n_original_units": 287,
+    "copies_per_unit_min": 1,
+    "copies_per_unit_max": 1,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 0.7103383831328457,
+    "midas_mean": 0.6932208660782782,
+    "diff_midas_minus_base": -0.017117517054567544,
+    "diff_se": 0.012233851411330104,
+    "diff_ci95_lo": -0.04100385710557584,
+    "diff_ci95_hi": 0.0068396623998535095,
+    "rel_gain_point": 0.024097694086405955,
+    "rel_gain_ci95_lo": -0.010007962099565925,
+    "rel_gain_ci95_hi": 0.05569084793941165
+  },
+  "elapsed_sec": 15.78
+}

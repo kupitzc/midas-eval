@@ -328,3 +328,258 @@ def summarize_unified_manifold(idata, data: UnifiedManifoldData) -> tuple[pd.Dat
         "rho_metr_swe_q95": float(np.quantile(rho_d, 0.95)),
     }
     return model_df, scaf_df, diag
+
+
+# =============================================================================
+# General K-Context LKJ-Cholesky Pairwise Capability Manifold (v0.3 Extension)
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class IndexedMultiContextPairwiseDesign:
+    """Indexed pairwise match logs across K >= 2 coupled contexts (e.g., Hard/Clay/Grass)."""
+
+    df: pd.DataFrame
+    models: tuple[str, ...]
+    contexts: tuple[str, ...]
+    model_a_idx: np.ndarray
+    model_b_idx: np.ndarray
+    context_idx: np.ndarray
+    y_a_wins: np.ndarray
+    X_match: np.ndarray | None = None
+    match_cov_names: tuple[str, ...] = ()
+
+
+def build_multi_context_pairwise_design(
+    df: pd.DataFrame,
+    *,
+    context_col: str = "context",
+    X_match: np.ndarray | None = None,
+    match_cov_names: tuple[str, ...] = (),
+) -> IndexedMultiContextPairwiseDesign:
+    """Validate strictly binary pairwise matches across K >= 2 coupled contexts."""
+    required = {"model_a", "model_b", "y_a_wins", context_col}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"Multi-context pairwise DataFrame missing columns: {sorted(missing)}")
+
+    work = df.copy().reset_index(drop=True)
+    y_bin = _validate_binary_column(work, "y_a_wins", "MultiContextPairwise")
+    models = tuple(sorted(set(work["model_a"].astype(str)) | set(work["model_b"].astype(str))))
+    contexts = tuple(sorted(work[context_col].astype(str).unique().tolist()))
+    if len(contexts) < 2:
+        raise ValueError(f"Multi-context manifold requires >= 2 contexts; found {len(contexts)} ({contexts}).")
+    if len(models) < 2:
+        raise ValueError(f"Multi-context manifold requires >= 2 models/players; found {len(models)}.")
+
+    m_map = {k: i for i, k in enumerate(models)}
+    c_map = {k: i for i, k in enumerate(contexts)}
+
+    x_arr: np.ndarray | None = None
+    names_out: tuple[str, ...] = ()
+    if X_match is not None:
+        x_arr = np.asarray(X_match, dtype=np.float64)
+        if x_arr.ndim != 2 or x_arr.shape[0] != len(work) or x_arr.shape[1] == 0:
+            raise ValueError(f"X_match must have shape ({len(work)}, P > 0); got {x_arr.shape}.")
+        if not np.all(np.isfinite(x_arr)):
+            raise ValueError("X_match contains non-finite values.")
+        names_out = (
+            tuple(match_cov_names)
+            if len(match_cov_names) == x_arr.shape[1]
+            else tuple(f"match_cov_{k}" for k in range(x_arr.shape[1]))
+        )
+
+    return IndexedMultiContextPairwiseDesign(
+        df=work,
+        models=models,
+        contexts=contexts,
+        model_a_idx=work["model_a"].astype(str).map(m_map).to_numpy(dtype=int),
+        model_b_idx=work["model_b"].astype(str).map(m_map).to_numpy(dtype=int),
+        context_idx=work[context_col].astype(str).map(c_map).to_numpy(dtype=int),
+        y_a_wins=y_bin,
+        X_match=x_arr,
+        match_cov_names=names_out,
+    )
+
+
+def build_multi_context_pairwise_manifold_model(
+    design: IndexedMultiContextPairwiseDesign,
+    *,
+    lkj_eta: float = 2.0,
+    sigma_prior_sd: float = 1.2,
+    use_binomial_aggregation: bool = True,
+    cov_prior_sd: float = 1.0,
+):
+    """Build PyMC 6 K-context LKJ-Cholesky pairwise capability manifold (K >= 2).
+
+    Uses ``Z ~ ZeroSumNormal(1.0, shape=(K, M))`` along the last (player) axis and
+    ``Theta = (L @ Z).T``, guaranteeing exact zero-sum identifiability within every
+    context column while preserving the exact LKJ-Cholesky cross-context correlation.
+    """
+    import pymc as pm
+    import pytensor.tensor as pt
+
+    n_models = len(design.models)
+    n_ctx = len(design.contexts)
+    use_cov = design.X_match is not None and design.X_match.shape[1] > 0
+    if use_cov and use_binomial_aggregation:
+        use_binomial_aggregation = False
+
+    coords: dict[str, object] = {
+        "model": list(design.models),
+        "context": list(design.contexts),
+        "context_2": list(design.contexts),
+    }
+    if use_cov:
+        coords["match_cov"] = list(design.match_cov_names)
+
+    with pm.Model(coords=coords) as model:
+        chol, corr, stds = pm.LKJCholeskyCov(
+            "manifold_chol",
+            n=n_ctx,
+            eta=float(lkj_eta),
+            sd_dist=pm.HalfNormal.dist(sigma=float(sigma_prior_sd)),
+            compute_corr=True,
+        )
+        pm.Deterministic("manifold_corr", corr, dims=("context", "context_2"))
+        pm.Deterministic("manifold_stds", stds, dims="context")
+
+        # Rows are K independent latent factors; last axis (M players) sums identically to 0.
+        z_manifold = pm.ZeroSumNormal("z_manifold", sigma=1.0, shape=(n_ctx, n_models), n_zerosum_axes=1)
+        theta = pm.Deterministic("theta", pt.matmul(chol, z_manifold).T, dims=("model", "context"))
+
+        beta_match = pm.Normal("beta_match", mu=0.0, sigma=float(cov_prior_sd), dims="match_cov") if use_cov else None
+
+        if use_binomial_aggregation:
+            cell_df = pd.DataFrame(
+                {
+                    "a": design.model_a_idx,
+                    "b": design.model_b_idx,
+                    "c": design.context_idx,
+                    "y": design.y_a_wins,
+                }
+            )
+            agg = cell_df.groupby(["a", "b", "c"], sort=False, as_index=False).agg(n=("y", "size"), k=("y", "sum"))
+            a_c = agg["a"].to_numpy(dtype=int)
+            b_c = agg["b"].to_numpy(dtype=int)
+            c_c = agg["c"].to_numpy(dtype=int)
+            eta = theta[a_c, c_c] - theta[b_c, c_c]
+            pm.Binomial(
+                "y_obs",
+                n=agg["n"].to_numpy(dtype=int),
+                p=pm.math.sigmoid(eta),
+                observed=agg["k"].to_numpy(dtype=int),
+            )
+        else:
+            eta = theta[design.model_a_idx, design.context_idx] - theta[design.model_b_idx, design.context_idx]
+            if beta_match is not None and design.X_match is not None:
+                eta = eta + pt.dot(design.X_match, beta_match)
+            pm.Bernoulli("y_obs", p=pm.math.sigmoid(eta), observed=design.y_a_wins)
+
+    return model
+
+
+def fit_multi_context_pairwise_manifold(
+    design: IndexedMultiContextPairwiseDesign,
+    *,
+    lkj_eta: float = 2.0,
+    sigma_prior_sd: float = 1.2,
+    use_binomial_aggregation: bool = True,
+    cov_prior_sd: float = 1.0,
+    draws: int = 1000,
+    tune: int = 1000,
+    chains: int = 4,
+    cores: int | None = None,
+    target_accept: float = 0.92,
+    leave_free_cores: int = 4,
+    random_seed: int = 20261207,
+):
+    """Fit K-context LKJ-Cholesky pairwise capability manifold via Rust ``nutpie`` NUTS."""
+    import pymc as pm
+
+    from midas_eval.workflow import RunTier, resolve_mcmc_profile
+
+    profile = resolve_mcmc_profile(
+        RunTier.LONG,
+        draws=draws,
+        tune=tune,
+        chains=chains,
+        cores=cores,
+        target_accept=target_accept,
+        leave_free_cores=leave_free_cores,
+    )
+    model = build_multi_context_pairwise_manifold_model(
+        design,
+        lkj_eta=lkj_eta,
+        sigma_prior_sd=sigma_prior_sd,
+        use_binomial_aggregation=use_binomial_aggregation,
+        cov_prior_sd=cov_prior_sd,
+    )
+    with model:
+        idata = pm.sample(
+            draws=profile.draws,
+            tune=profile.tune,
+            chains=profile.chains,
+            cores=profile.cores,
+            random_seed=random_seed,
+            nuts_sampler="nutpie",
+            target_accept=profile.target_accept,
+            progressbar=False,
+        )
+    return model, idata
+
+
+def predict_multi_context_pairwise_draws(
+    idata,
+    train_design: IndexedMultiContextPairwiseDesign,
+    test_df: pd.DataFrame,
+    *,
+    context_col: str = "context",
+    X_match_test: np.ndarray | None = None,
+    seed: int = 20261207,
+) -> np.ndarray:
+    """Compute posterior predictive win-probability draws ``(n_draws, n_test)`` with unseen-entity prior draws."""
+    post = idata.posterior
+    theta_d = post["theta"].to_numpy()
+    n_draws = int(theta_d.shape[0] * theta_d.shape[1])
+    n_models = len(train_design.models)
+    n_ctx = len(train_design.contexts)
+    theta_flat = theta_d.reshape(n_draws, n_models, n_ctx)
+
+    # Reconstruct exact K x K Cholesky factor per draw for unseen-player prior simulation
+    stds_flat = post["manifold_stds"].to_numpy().reshape(n_draws, n_ctx)
+    corr_flat = post["manifold_corr"].to_numpy().reshape(n_draws, n_ctx, n_ctx)
+
+    m_map = {k: i for i, k in enumerate(train_design.models)}
+    c_map = {k: i for i, k in enumerate(train_design.contexts)}
+    c_idx = test_df[context_col].astype(str).map(c_map).to_numpy(dtype=int)
+    a_names = test_df["model_a"].astype(str).tolist()
+    b_names = test_df["model_b"].astype(str).tolist()
+
+    unseen_names = sorted({nm for nm in (a_names + b_names) if nm not in m_map})
+    rng = np.random.default_rng(seed)
+    unseen_theta: dict[str, np.ndarray] = {}
+    if unseen_names:
+        # Draw independent K-vectors per unseen player from learned Normal(0, D R D)
+        chol_draws = np.zeros((n_draws, n_ctx, n_ctx), dtype=np.float64)
+        eye_eps = 1e-9 * np.eye(n_ctx)
+        for s in range(n_draws):
+            cov_s = (stds_flat[s][:, None] * corr_flat[s]) * stds_flat[s][None, :] + eye_eps
+            chol_draws[s] = np.linalg.cholesky(cov_s)
+        for nm in unseen_names:
+            z_u = rng.standard_normal((n_draws, n_ctx))
+            unseen_theta[nm] = np.einsum("sij,sj->si", chol_draws, z_u)
+
+    n_test = len(test_df)
+    eta = np.zeros((n_draws, n_test), dtype=np.float64)
+    for i in range(n_test):
+        ci = int(c_idx[i])
+        ta = theta_flat[:, m_map[a_names[i]], ci] if a_names[i] in m_map else unseen_theta[a_names[i]][:, ci]
+        tb = theta_flat[:, m_map[b_names[i]], ci] if b_names[i] in m_map else unseen_theta[b_names[i]][:, ci]
+        eta[:, i] = ta - tb
+
+    if X_match_test is not None and "beta_match" in post:
+        beta_flat = post["beta_match"].to_numpy().reshape(n_draws, -1)
+        eta = eta + beta_flat @ np.asarray(X_match_test, dtype=np.float64).T
+
+    return expit(eta)

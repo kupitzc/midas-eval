@@ -1,0 +1,64 @@
+{
+  "domain_id": "Q4",
+  "wave": "wave5_bucket_c_unblocked",
+  "engine_upgrade": "General K-Context ZeroSumNormal LKJ-Cholesky Pairwise Capability Manifold (Hard/Clay/Grass) in unified_manifold.py",
+  "execution_status": "VALID_CONVERGED",
+  "vs_summary_band": "GAIN",
+  "vs_domain_band": "NEAR-TIE",
+  "convergence": {
+    "max_rhat": 1.0136,
+    "min_ess_bulk": 290.4,
+    "min_ess_tail": 365.6,
+    "divergences": 0,
+    "passed_gate": true
+  },
+  "n_train_matches": 5811,
+  "n_test_matches": 3054,
+  "n_train_players": 521,
+  "contexts": [
+    "Clay",
+    "Grass",
+    "Hard"
+  ],
+  "surface_correlations": {
+    "Clay_vs_Grass": 0.73,
+    "Clay_vs_Hard": 0.779,
+    "Grass_vs_Hard": 0.879
+  },
+  "summary_nll_mean": 0.6728685947739881,
+  "domain_nll_mean": 0.637256707284765,
+  "richer_info_atp_rank_nll_mean": 0.6315591092569348,
+  "midas_nll_mean": 0.6378156098654122,
+  "midas_brier_mean": 0.22394447709909313,
+  "midas_ece_mean": 0.028086880300217738,
+  "selected_bt_l2": 5.0,
+  "bootstrap_vs_summary": {
+    "n_clusters": 160,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 0.6728685947739881,
+    "midas_mean": 0.6378156098654122,
+    "diff_midas_minus_base": -0.03505298490857589,
+    "diff_se": 0.004078594089273574,
+    "diff_ci95_lo": -0.043228883904641045,
+    "diff_ci95_hi": -0.027799977855141003,
+    "rel_gain_point": 0.05209484464102526,
+    "rel_gain_ci95_lo": 0.04222862552906405,
+    "rel_gain_ci95_hi": 0.06294953717405485
+  },
+  "bootstrap_vs_domain": {
+    "n_clusters": 160,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 0.637256707284765,
+    "midas_mean": 0.6378156098654122,
+    "diff_midas_minus_base": 0.0005589025806471692,
+    "diff_se": 0.002637647056831651,
+    "diff_ci95_lo": -0.0043233111076413115,
+    "diff_ci95_hi": 0.006041640110033138,
+    "rel_gain_point": -0.0008770446419129138,
+    "rel_gain_ci95_lo": -0.009339700207409615,
+    "rel_gain_ci95_hi": 0.006859616643853721
+  },
+  "elapsed_sec": 40.35
+}

@@ -1,0 +1,131 @@
+{
+  "domain_id": "Q5",
+  "wave": "wave5_bucket_c_unblocked",
+  "engine_upgrade": "Duration-only AgentMidas (exact pm.logccdf + X_dur_cov + zero_sum_non_centered dzgroup intercepts) on Day-3 landmark survival.",
+  "execution_status": "VALID_CONVERGED",
+  "passed_folds": 5,
+  "total_folds": 5,
+  "vs_summary_band": "GAIN",
+  "vs_domain_band": "NEAR-TIE",
+  "n_patients": 9105,
+  "censoring_rate": 0.3189456342668863,
+  "summary_lpd_mean": -4.921424085798192,
+  "domain_lpd_mean": -4.393518533231478,
+  "midas_lpd_mean": -4.393540759402147,
+  "delta_lpd_vs_summary": 0.5278833263960445,
+  "delta_lpd_vs_domain": -2.2226170669270573e-05,
+  "bootstrap_vs_summary": {
+    "n_original_units": 9105,
+    "copies_per_unit_min": 1,
+    "copies_per_unit_max": 1,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": -4.9214240857981935,
+    "midas_mean": -4.393540759402147,
+    "diff_midas_minus_base": 0.5278833263960463,
+    "diff_se": 0.012733495164168142,
+    "diff_ci95_lo": 0.5031865543628162,
+    "diff_ci95_hi": 0.5519321186023188
+  },
+  "bootstrap_vs_domain": {
+    "n_original_units": 9105,
+    "copies_per_unit_min": 1,
+    "copies_per_unit_max": 1,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": -4.393518533231478,
+    "midas_mean": -4.393540759402147,
+    "diff_midas_minus_base": -2.2226170669270573e-05,
+    "diff_se": 3.330132760509844e-05,
+    "diff_ci95_lo": -8.819008426441677e-05,
+    "diff_ci95_hi": 4.531912676988269e-05
+  },
+  "fold_diagnostics": [
+    {
+      "fold": 0,
+      "headline_vars": [
+        "mu_tok",
+        "sigma_tok",
+        "sigma_psi",
+        "psi",
+        "beta_dur_cov"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.0032649036384182,
+      "min_ess_bulk": 4078.4388086860963,
+      "min_ess_tail": 3424.7615906729666,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    },
+    {
+      "fold": 1,
+      "headline_vars": [
+        "mu_tok",
+        "sigma_tok",
+        "sigma_psi",
+        "psi",
+        "beta_dur_cov"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.003356460775664,
+      "min_ess_bulk": 3725.326327366523,
+      "min_ess_tail": 3342.5201455496535,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    },
+    {
+      "fold": 2,
+      "headline_vars": [
+        "mu_tok",
+        "sigma_tok",
+        "sigma_psi",
+        "psi",
+        "beta_dur_cov"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.0011465060658722,
+      "min_ess_bulk": 3784.148297234616,
+      "min_ess_tail": 3378.6855729806157,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    },
+    {
+      "fold": 3,
+      "headline_vars": [
+        "mu_tok",
+        "sigma_tok",
+        "sigma_psi",
+        "psi",
+        "beta_dur_cov"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.001707538798755,
+      "min_ess_bulk": 3332.5674348105263,
+      "min_ess_tail": 3172.6209435202645,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    },
+    {
+      "fold": 4,
+      "headline_vars": [
+        "mu_tok",
+        "sigma_tok",
+        "sigma_psi",
+        "psi",
+        "beta_dur_cov"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.001407717866653,
+      "min_ess_bulk": 3761.5989643561597,
+      "min_ess_tail": 3201.9723135552717,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    }
+  ],
+  "elapsed_sec": 72.4
+}

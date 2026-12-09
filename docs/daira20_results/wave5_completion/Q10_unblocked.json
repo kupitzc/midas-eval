@@ -1,0 +1,103 @@
+{
+  "domain_id": "Q10",
+  "wave": "wave5_bucket_c_unblocked",
+  "engine_upgrade": "Exact Jacobian-corrected Logit-Normal Student-t ContinuousBoundedMidas (`continuous_ordinal_midas.py`) on 20%-observed Olson PMLB matrix.",
+  "execution_status": "VALID_CONVERGED",
+  "passed_seeds": 3,
+  "total_seeds": 3,
+  "vs_summary_band": "GAIN",
+  "vs_domain_band": "GAIN",
+  "n_classifiers": 13,
+  "n_datasets": 166,
+  "n_matrix_cells": 2147,
+  "summary_lpd_mean": 0.5964544247769022,
+  "domain_lpd_mean": 0.7064821931613773,
+  "midas_lpd_mean": 1.2304215217180345,
+  "delta_lpd_vs_summary": 0.6339670969411323,
+  "delta_lpd_vs_domain": 0.5239393285566573,
+  "rmse_balanced_acc": {
+    "summary": 0.15226795424820885,
+    "domain_ridge": 0.10571726710179097,
+    "midas_logit_t": 0.09499281902350072
+  },
+  "bootstrap_vs_summary": {
+    "n_original_units": 2134,
+    "copies_per_unit_min": 1,
+    "copies_per_unit_max": 3,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 0.601783906013416,
+    "midas_mean": 1.2315792272581232,
+    "diff_midas_minus_base": 0.6297953212447072,
+    "diff_se": 0.03116747779086647,
+    "diff_ci95_lo": 0.5673857432299404,
+    "diff_ci95_hi": 0.6889874097807189
+  },
+  "bootstrap_vs_domain": {
+    "n_original_units": 2134,
+    "copies_per_unit_min": 1,
+    "copies_per_unit_max": 3,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 0.7180908445854909,
+    "midas_mean": 1.2315792272581232,
+    "diff_midas_minus_base": 0.5134883826726323,
+    "diff_se": 0.03205156667412784,
+    "diff_ci95_lo": 0.45202423867159286,
+    "diff_ci95_hi": 0.5769980033481558
+  },
+  "seed_diagnostics": [
+    {
+      "seed": 101,
+      "headline_vars": [
+        "mu_0",
+        "sigma_obs",
+        "nu",
+        "sigma_entity",
+        "sigma_item"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.0034830225334066,
+      "min_ess_bulk": 1955.1049073923823,
+      "min_ess_tail": 2974.944911171084,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    },
+    {
+      "seed": 202,
+      "headline_vars": [
+        "mu_0",
+        "sigma_obs",
+        "nu",
+        "sigma_entity",
+        "sigma_item"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.00165694697225,
+      "min_ess_bulk": 1679.6731834005325,
+      "min_ess_tail": 2478.059557661418,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    },
+    {
+      "seed": 303,
+      "headline_vars": [
+        "mu_0",
+        "sigma_obs",
+        "nu",
+        "sigma_entity",
+        "sigma_item"
+      ],
+      "missing_vars": [],
+      "max_rhat": 1.0122584691878294,
+      "min_ess_bulk": 532.7843354204649,
+      "min_ess_tail": 1131.8483997365447,
+      "divergences": 0,
+      "passed_gate": true,
+      "failure_reasons": []
+    }
+  ],
+  "elapsed_sec": 31.76
+}

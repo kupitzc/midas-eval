@@ -152,6 +152,9 @@ def build_judge_bt_midas_model(
     include_judge_temperature: bool = True,
     kappa_identifiability: str = "anchor",
     use_binomial_aggregation: bool = False,
+    component_zero_sum: bool = False,
+    theta_parameterization: str = "non_centered",
+    sigma_theta_prior_sd: float = 1.5,
 ):
     """Build PyMC 6 Hierarchical Bradley-Terry MIDAS model (raw or style/judge-debiased).
 
@@ -170,12 +173,29 @@ def build_judge_bt_midas_model(
         yielding identical log-likelihood differences and gradients up to an additive
         combinatorial constant with ~10-20x speedup on multi-ballot panels. Raises
         ValueError if enabled alongside non-zero varying style covariates.
+    component_zero_sum : bool, default False
+        When True, detects connected components of the undirected `(model_a, model_b)`
+        comparison graph and places an independent `ZeroSumNormal` identifiability
+        constraint on each component of size >= 2. Eliminates the (C - 1)-dimensional
+        unidentified between-component mean nullspace on disconnected multi-year or
+        multi-discipline panels (e.g., Eurovision contest years or figure skating disciplines).
+    theta_parameterization : {"non_centered", "centered"}, default "non_centered"
+        Parameterization of latent skill `theta` relative to `sigma_theta`. `"centered"`
+        often mixes substantially better when pairwise counts per entity are large.
+    sigma_theta_prior_sd : float, default 1.5
+        Scale parameter of the HalfNormal prior on `sigma_theta`.
     """
     import pymc as pm
     import pytensor.tensor as pt
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
 
     if kappa_identifiability not in ("anchor", "zero_sum"):
         raise ValueError("kappa_identifiability must be 'anchor' or 'zero_sum'.")
+    if theta_parameterization not in ("non_centered", "centered"):
+        raise ValueError("theta_parameterization must be 'non_centered' or 'centered'.")
+    if not np.isfinite(sigma_theta_prior_sd) or sigma_theta_prior_sd <= 0.0:
+        raise ValueError(f"sigma_theta_prior_sd must be finite and > 0; got {sigma_theta_prior_sd}.")
 
     use_self = bool(include_self_preference and np.any(design.self_pref_sign != 0.0))
     if (
@@ -189,6 +209,7 @@ def build_judge_bt_midas_model(
             "or set use_binomial_aggregation=False."
         )
 
+    n_models = len(design.models)
     n_judges = len(design.judges)
     coords = {
         "model": list(design.models),
@@ -197,9 +218,44 @@ def build_judge_bt_midas_model(
 
     with pm.Model(coords=coords) as model:
         # Zero-sum latent model skill (identifiable anchor: mean Elo = 1000)
-        sigma_theta = pm.HalfNormal("sigma_theta", sigma=1.5)
-        theta_raw = pm.ZeroSumNormal("theta_raw", sigma=1.0, dims="model")
-        theta = pm.Deterministic("theta", theta_raw * sigma_theta, dims="model")
+        sigma_theta = pm.HalfNormal("sigma_theta", sigma=float(sigma_theta_prior_sd))
+
+        comp_members: list[np.ndarray] | None = None
+        if component_zero_sum and n_models >= 2 and len(design.model_a_idx) > 0:
+            rows_e = np.concatenate([design.model_a_idx, design.model_b_idx])
+            cols_e = np.concatenate([design.model_b_idx, design.model_a_idx])
+            adj = csr_matrix(
+                (np.ones(len(rows_e), dtype=np.int8), (rows_e, cols_e)),
+                shape=(n_models, n_models),
+            )
+            n_comp, comp_labels = connected_components(adj, directed=False)
+            if n_comp > 1:
+                comp_members = [np.flatnonzero(comp_labels == c) for c in range(n_comp)]
+
+        if comp_members is not None:
+            parts_t = []
+            order_idx = []
+            for c_id, idx_c in enumerate(comp_members):
+                order_idx.append(idx_c)
+                if len(idx_c) == 1:
+                    parts_t.append(pt.zeros(1))
+                elif theta_parameterization == "centered":
+                    parts_t.append(pm.ZeroSumNormal(f"theta_comp_{c_id}", sigma=sigma_theta, shape=len(idx_c)))
+                else:
+                    parts_t.append(pm.ZeroSumNormal(f"theta_raw_comp_{c_id}", sigma=1.0, shape=len(idx_c)))
+            inv_perm = np.argsort(np.concatenate(order_idx))
+            assembled = pt.concatenate(parts_t)[inv_perm]
+            if theta_parameterization == "centered":
+                theta = pm.Deterministic("theta", assembled, dims="model")
+            else:
+                theta = pm.Deterministic("theta", assembled * sigma_theta, dims="model")
+        else:
+            if theta_parameterization == "centered":
+                theta_raw = pm.ZeroSumNormal("theta_raw", sigma=sigma_theta, dims="model")
+                theta = pm.Deterministic("theta", theta_raw, dims="model")
+            else:
+                theta_raw = pm.ZeroSumNormal("theta_raw", sigma=1.0, dims="model")
+                theta = pm.Deterministic("theta", theta_raw * sigma_theta, dims="model")
         pm.Deterministic("elo", 1000.0 + ELO_SCALE * theta, dims="model")
 
         # Judge-specific inverse-temperature / sharpness scale
@@ -300,6 +356,9 @@ def fit_judge_bt_midas(
     include_judge_temperature: bool = True,
     kappa_identifiability: str = "anchor",
     use_binomial_aggregation: bool = False,
+    component_zero_sum: bool = False,
+    theta_parameterization: str = "non_centered",
+    sigma_theta_prior_sd: float = 1.5,
     draws: int = 600,
     tune: int = 600,
     chains: int = 4,
@@ -339,6 +398,9 @@ def fit_judge_bt_midas(
         include_judge_temperature=include_judge_temperature,
         kappa_identifiability=kappa_identifiability,
         use_binomial_aggregation=use_binomial_aggregation,
+        component_zero_sum=component_zero_sum,
+        theta_parameterization=theta_parameterization,
+        sigma_theta_prior_sd=sigma_theta_prior_sd,
     )
     with model:
         idata = pm.sample(

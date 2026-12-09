@@ -1,0 +1,95 @@
+{
+  "wave": "wave5_bucket_c_fetch",
+  "files": [
+    {
+      "domain": "Q4",
+      "rel_path": "Q4_tennis/atp_matches_2022.csv",
+      "url": "https://raw.githubusercontent.com/Kadantte/tennis_atp/master/atp_matches_2022.csv",
+      "license": "CC-BY-NC-SA-4.0 (Sackmann ATP mirror)",
+      "bytes": 608789,
+      "sha256": "7190042565ab8400e74f44fda60700acb36ddf3c82d393f331a07589e05b5f52",
+      "retrieved_started_utc": "2026-12-08T23:28:00Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:00Z"
+    },
+    {
+      "domain": "Q4",
+      "rel_path": "Q4_tennis/atp_matches_2023.csv",
+      "url": "https://raw.githubusercontent.com/Kadantte/tennis_atp/master/atp_matches_2023.csv",
+      "license": "CC-BY-NC-SA-4.0 (Sackmann ATP mirror)",
+      "bytes": 625341,
+      "sha256": "9b9671aa7c8156e74c2e4466675b7ed4e762bb8a58b7237a30daefd84ffceff5",
+      "retrieved_started_utc": "2026-12-08T23:28:00Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:01Z"
+    },
+    {
+      "domain": "Q4",
+      "rel_path": "Q4_tennis/atp_matches_2024.csv",
+      "url": "https://raw.githubusercontent.com/Kadantte/tennis_atp/master/atp_matches_2024.csv",
+      "license": "CC-BY-NC-SA-4.0 (Sackmann ATP mirror)",
+      "bytes": 650136,
+      "sha256": "73aec32247a0db68d8aa8fd8003eefea132905177f1cb145502d9215b53311be",
+      "retrieved_started_utc": "2026-12-08T23:28:01Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:01Z"
+    },
+    {
+      "domain": "Q5",
+      "rel_path": "Q5_support2/support2.csv",
+      "url": "https://raw.githubusercontent.com/sahirbhatnagar/sail/master/manuscript/raw_data/support2.csv",
+      "license": "Public Vanderbilt Biostat / UCI 880 SUPPORT2",
+      "bytes": 3141733,
+      "sha256": "ca13ac24d25b96f7f8ada3abc71b757f47961d6788f7815654c0fd9e6b0195cf",
+      "retrieved_started_utc": "2026-12-08T23:28:01Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:02Z"
+    },
+    {
+      "domain": "Q10",
+      "rel_path": "Q10_pmlb/sklearn-benchmark5-data-edited.tsv.gz",
+      "url": "https://raw.githubusercontent.com/rhiever/sklearn-benchmarks/master/notebooks/sklearn-benchmark5-data-edited.tsv.gz",
+      "license": "MIT (Olson et al. 2017 PMLB scikit-learn benchmarks)",
+      "bytes": 57382584,
+      "sha256": "617f914228a6249f83c23fcafb3a536ac6ae33d9ba08077d060daede7f84f562",
+      "retrieved_started_utc": "2026-12-08T23:28:02Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:04Z"
+    },
+    {
+      "domain": "U1",
+      "rel_path": "U1_openreview/iclr24v2.parquet",
+      "url": "https://raw.githubusercontent.com/berenslab/iclr-dataset/main/data/iclr24v2.parquet",
+      "license": "Public OpenReview ICLR 2024 snapshot (berenslab/iclr-dataset)",
+      "bytes": 19656199,
+      "sha256": "f486c7a0f58c71005ab8f86e6128038ca523a9efe7feb4ab353b37f789d47fb0",
+      "retrieved_started_utc": "2026-12-08T23:28:04Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:06Z"
+    },
+    {
+      "domain": "U5",
+      "rel_path": "U5_chocolate/chocolate.csv",
+      "url": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-01-18/chocolate.csv",
+      "license": "Public TidyTuesday / Flavors of Cacao",
+      "bytes": 258425,
+      "sha256": "356e2639eccb6859407a1202c15e1e444cf5c22e0da128c889824cfcb647127d",
+      "retrieved_started_utc": "2026-12-08T23:28:06Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:06Z"
+    },
+    {
+      "domain": "U7",
+      "rel_path": "U7_shelter/austin_intakes.csv",
+      "url": "https://data.austintexas.gov/api/views/wter-evkm/rows.csv?accessType=DOWNLOAD",
+      "license": "City of Austin Open Data (Public Domain)",
+      "bytes": 26000261,
+      "sha256": "3473ac90f82fa2c159d49c8803f7e94286afc9388db21b939378c48238a4cabb",
+      "retrieved_started_utc": "2026-12-08T23:28:06Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:27Z"
+    },
+    {
+      "domain": "U7",
+      "rel_path": "U7_shelter/austin_outcomes.csv",
+      "url": "https://data.austintexas.gov/api/views/9t4d-g238/rows.csv?accessType=DOWNLOAD",
+      "license": "City of Austin Open Data (Public Domain)",
+      "bytes": 21338783,
+      "sha256": "54c34ab839ae1b2e5564293040930deb69f9ce098c2c903bc6a5b999f818499d",
+      "retrieved_started_utc": "2026-12-08T23:28:27Z",
+      "retrieved_completed_utc": "2026-12-08T23:28:58Z"
+    }
+  ]
+}

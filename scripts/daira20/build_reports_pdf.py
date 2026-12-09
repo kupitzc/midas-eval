@@ -46,9 +46,22 @@ def _clean_inline_math(expr: str) -> str:
         (r"\text{lpd}_i", "lpd<sub><i>i</i></sub>"),
         (r"\hat{p}_{i,\text{GBDT}}", '<span class="math-hat">p</span><sub><i>i</i>,GBDT</sub>'),
         (r"\hat{\sigma}_\alpha", '<span class="math-hat">&sigma;</span><sub>&alpha;</sub>'),
+        (r"\sigma_{\text{maker}}", "<i>&sigma;</i><sub>maker</sub>"),
+        (r"\sigma_{\text{origin}}", "<i>&sigma;</i><sub>origin</sub>"),
+        (r"\sigma_{\text{paper}}", "<i>&sigma;</i><sub>paper</sub>"),
+        (r"\sigma_{\text{topic}}", "<i>&sigma;</i><sub>topic</sub>"),
+        (r"\sigma_{\text{item}}", "<i>&sigma;</i><sub>item</sub>"),
+        (r"\sigma_{\text{obs}}", "<i>&sigma;</i><sub>obs</sub>"),
         (r"\sigma_\alpha", "<i>&sigma;</i><sub>&alpha;</sub>"),
         (r"\sigma_b^2", "<i>&sigma;<sub>b</sub></i><sup>2</sup>"),
         (r"\sigma_b", "<i>&sigma;<sub>b</sub></i>"),
+        (r"\kappa_J/\kappa_T", "<i>&kappa;<sub>J</sub></i>/<i>&kappa;<sub>T</sub></i>"),
+        (r"\kappa_J / \kappa_T", "<i>&kappa;<sub>J</sub></i> / <i>&kappa;<sub>T</sub></i>"),
+        (r"\kappa_J", "<i>&kappa;<sub>J</sub></i>"),
+        (r"\kappa_T", "<i>&kappa;<sub>T</sub></i>"),
+        (r"\theta_{a,k}", "<i>&theta;<sub>a,k</sub></i>"),
+        (r"\theta_{b,k}", "<i>&theta;<sub>b,k</sub></i>"),
+        (r"\rho", "<i>&rho;</i>"),
         (r"\gamma_{\text{NL}}", "<i>&gamma;</i><sub>NL</sub>"),
         (r"\mu_{g,i}", "<i>&mu;<sub>g,i</sub></i>"),
         (r"\mu_{\text{res}}", "<i>&mu;</i><sub>res</sub>"),
@@ -291,13 +304,13 @@ def _md_to_html_body(md_text: str, *, base_dir: Path) -> str:
 
 
 def _wrap_html(body_html: str, *, title: str, compact: bool) -> str:
-    page_margin = "0.48in 0.52in" if compact else "0.55in 0.55in"
-    base_pt = "9.2pt" if compact else "9.4pt"
-    h1_pt = "16.5pt" if compact else "18.0pt"
-    h2_pt = "11.5pt" if compact else "12.6pt"
-    h3_pt = "10.0pt" if compact else "10.6pt"
-    table_pt = "7.4pt" if compact else "7.2pt"
-    fig_max_h = "4.05in" if compact else "5.1in"
+    page_margin = "0.48in 0.52in" if compact else "0.50in 0.52in"
+    base_pt = "9.2pt" if compact else "9.1pt"
+    h1_pt = "16.5pt" if compact else "17.5pt"
+    h2_pt = "11.5pt" if compact else "12.2pt"
+    h3_pt = "10.0pt" if compact else "10.3pt"
+    table_pt = "7.4pt" if compact else "7.1pt"
+    fig_max_h = "4.05in" if compact else "4.55in"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -476,6 +489,10 @@ def _wrap_html(body_html: str, *, title: str, compact: bool) -> str:
     padding: 4px 5px;
     border: 0.5px solid #334155;
     vertical-align: bottom;
+  }}
+  th code {{
+    background: #334155;
+    color: #f8fafc;
   }}
   td {{
     padding: 3.5px 5px;

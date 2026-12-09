@@ -1,0 +1,79 @@
+{
+  "domain_id": "U2",
+  "wave": "wave5_revisited_upgraded_engine",
+  "root_cause_diagnosis": "Wave 1 U2 hit Rhat=1.126 (ESS=25.9) due to 4 disconnected skating disciplines sharing one global ZeroSumNormal plus anchor kappa_judge scale ridge.",
+  "repair_applied": "judge_bt_midas(component_zero_sum=True, kappa_identifiability='zero_sum', theta_parameterization='centered'), marginal predictive NLL and whole-judge-seat cluster bootstrap.",
+  "execution_status": "VALID_CONVERGED",
+  "vs_summary_band": "GAIN",
+  "vs_domain_band": "GAIN",
+  "convergence": {
+    "headline_vars": [
+      "sigma_theta",
+      "beta_self",
+      "beta_len",
+      "beta_fmt",
+      "kappa_judge"
+    ],
+    "missing_vars": [],
+    "max_rhat": 1.0074966717081366,
+    "min_ess_bulk": 364.8918716833103,
+    "min_ess_tail": 749.564677007955,
+    "divergences": 0,
+    "passed_gate": true,
+    "failure_reasons": []
+  },
+  "n_train_pairs": 77846,
+  "n_test_pairs": 19681,
+  "n_skaters": 257,
+  "summary_nll_mean": 0.28758604909750435,
+  "domain_nll_mean": 0.24880255240059365,
+  "midas_nll_mean": 0.2226385666835239,
+  "same_country_domain_nll": 0.3235967555668462,
+  "same_country_midas_nll": 0.2328385460844773,
+  "bootstrap_vs_summary": {
+    "n_clusters": 244,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 0.28758604909750435,
+    "midas_mean": 0.2226385666835239,
+    "diff_midas_minus_base": -0.06494748241398046,
+    "diff_se": 0.00619176931649149,
+    "diff_ci95_lo": -0.07714511299837229,
+    "diff_ci95_hi": -0.0528232072792176,
+    "rel_gain_point": 0.22583669346199892,
+    "rel_gain_ci95_lo": 0.19221538547573283,
+    "rel_gain_ci95_hi": 0.25842048622280284
+  },
+  "bootstrap_vs_domain": {
+    "n_clusters": 244,
+    "bootstrap_seed": 20261207,
+    "bootstrap_reps": 2000,
+    "baseline_mean": 0.2488025524005936,
+    "midas_mean": 0.2226385666835239,
+    "diff_midas_minus_base": -0.02616398571706971,
+    "diff_se": 0.0031495050201406916,
+    "diff_ci95_lo": -0.032140285337404796,
+    "diff_ci95_hi": -0.019940825562047137,
+    "rel_gain_point": 0.10515963548052125,
+    "rel_gain_ci95_lo": 0.07974441252192048,
+    "rel_gain_ci95_hi": 0.12831489421864004
+  },
+  "discovered_biases_elo": {
+    "same_country_self_pref_elo": [
+      209.99869655367746,
+      196.85782221593706,
+      223.40792696671204
+    ],
+    "skate_order_per_10_slots_elo": [
+      219.3334479075288,
+      202.36731467338453,
+      236.63008159821612
+    ],
+    "tech_base_value_halo_elo": [
+      633.0911347074788,
+      590.8475860697746,
+      675.0153594208983
+    ]
+  },
+  "elapsed_sec": 232.38
+}
