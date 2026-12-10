@@ -1,12 +1,13 @@
 """Cross-Scaffold MIDAS Decomposition on Live Public `SWE-bench Verified` Logs.
 
 Directly resolves the scaffold-confounding identifiability gap uncovered on METR:
-pulls 22 real frontier submissions from `SWE-bench/experiments/evaluation/verified`
-spanning 12 frontier models x 5 distinct scaffolds (`mini-v1`, `mini-v2`, `OpenHands`,
+pulls 21 real frontier submissions from `SWE-bench/experiments/evaluation/verified`
+spanning 10 frontier models x 5 distinct scaffolds (`mini-v1`, `mini-v2`, `OpenHands`,
 `Live-SWE-agent`, `Sonar`) across the exact same 500 verified GitHub issues
-(11,000 trial outcomes), confirms `model x scaffold` bipartite connectedness via
-`midas_eval.design`, and separates true base-model coding capability (`theta_m`) from
-scaffold engineering lift (`beta_s`) with hierarchical repo + issue random effects.
+(10,500 trial outcomes), confirms `model x scaffold` bipartite connectedness via
+`midas_eval.design`, and estimates base-model coding capability (`theta_m`) and
+scaffold lift (`beta_s`) with hierarchical repo + issue random effects. The model is
+additive: it assumes a scaffold shifts every model equally on the logit scale.
 """
 
 from __future__ import annotations
@@ -182,7 +183,7 @@ def main() -> int:
         "issue": list(issues),
     }
 
-    print("\n2. Fitting Cross-Scaffold Hierarchical IRT MIDAS via Rust `nutpie` (4 chains x 800 draws)...")
+    print("\n2. Fitting Cross-Scaffold Hierarchical IRT MIDAS via Rust `nutpie` (4 chains x 4,000 draws)...")
     t_samp = time.perf_counter()
     with pm.Model(coords=coords):
         mu = pm.Normal("mu", mu=0.5, sigma=1.5)
@@ -206,10 +207,10 @@ def main() -> int:
         pm.Bernoulli("y_obs", p=pm.math.sigmoid(eta), observed=y_obs)
 
         idata = pm.sample(
-            draws=800,
-            tune=800,
+            draws=4000,
+            tune=2000,
             chains=4,
-            random_seed=20261205,
+            random_seed=20261210,
             nuts_sampler="nutpie",
             target_accept=0.90,
             progressbar=False,
@@ -340,7 +341,7 @@ def main() -> int:
         fontsize=8.6,
     )
     ax0.set_xlabel("Counterfactual Scaffold Lift (Percentage Points vs. Mean Harness, 90% CI)")
-    ax0.set_title("A. Pure Scaffold / Harness Engineering Lift\n(Separated via Connected Model x Scaffold Matrix)")
+    ax0.set_title("A. Average Scaffold Lift, Scaled to Claude Opus 4.5\n(Assumes Equal Logit Lift for Every Model)")
     ax0.grid(alpha=0.25, axis="x")
 
     # Panel B: Scaffold-Adjusted Base-Model Resolve Rate vs Raw Observed Range
@@ -388,7 +389,7 @@ def main() -> int:
     )
     ax1.set_xlabel("SWE-bench Verified Resolve Rate (%)")
     ax1.set_title("B. Base-Model Capability Adjusted for Scaffold\n(Triangles Show Raw Spread Across Scaffolds)")
-    ax1.legend(fontsize=7.6, loc="lower right")
+    ax1.legend(fontsize=7.6, loc="upper left")
     ax1.grid(alpha=0.25)
 
     fig.suptitle(
