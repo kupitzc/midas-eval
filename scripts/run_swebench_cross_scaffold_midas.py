@@ -158,7 +158,10 @@ def main() -> int:
     df = fetch_swebench_panel(cache_dir)
     audit = audit_design_overlap(df)
     print("\n" + audit.format_report())
-    print("\nModel x Scaffold submission matrix (500 issues per cell):")
+    print(
+        f"\nModel x Scaffold submission matrix ({len(SWEBENCH_PANEL)} observed combinations of "
+        f"{audit.model_scaffold_counts.size} possible; {df['task_id'].nunique()} issues per cell):"
+    )
     print((audit.model_scaffold_counts // 500).to_string())
 
     if not audit.model_scaffold_connected:
@@ -393,13 +396,15 @@ def main() -> int:
     ax1.grid(alpha=0.25)
 
     fig.suptitle(
-        f"Figure 6: Cross-Scaffold SWE-bench Verified MIDAS Decomposition "
-        f"(N = {len(df):,} trials, {len(models)} models x {len(scaffolds)} scaffolds x {len(issues)} issues | "
+        f"Figure 6: Cross-Scaffold SWE-bench Verified MIDAS Decomposition\n"
+        f"(N = {len(df):,} trials; {len(SWEBENCH_PANEL)} observed model-scaffold pairs of "
+        f"{len(models) * len(scaffolds)} across {len(models)} models & {len(scaffolds)} scaffolds x {len(issues)} issues | "
         f"max R-hat = {max_rhat:.4f} | {n_div} divergences)",
-        fontsize=10.4,
+        fontsize=10.0,
         fontweight="bold",
+        y=0.98,
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.tight_layout(rect=[0, 0, 1, 0.89])
     fig_out = out_dir / "fig6_swebench_cross_scaffold_midas.png"
     fig_doc = fig_dir / "fig6_swebench_cross_scaffold_midas.png"
     fig.savefig(fig_out)
@@ -410,6 +415,7 @@ def main() -> int:
         "sampling_seconds": samp_sec,
         "total_seconds": time.perf_counter() - t0,
         "n_trials": len(df),
+        "n_observed_cells": len(SWEBENCH_PANEL),
         "n_models": len(models),
         "n_scaffolds": len(scaffolds),
         "n_issues": len(issues),
