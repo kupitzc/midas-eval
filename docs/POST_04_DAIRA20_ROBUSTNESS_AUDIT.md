@@ -84,7 +84,7 @@ Immediately after running an initial 4-domain engineering pilot (`Q1, U2, U4, U1
 
 ### 2.2 Review Provenance & Mira Bouncer `0.1.2` Boundary
 
-Throughout DAIRA-20 and `v0.3`, rapid engineering was paired with repeated separate-context AI-assisted adversarial reviews (`DAIRA20 R01–R05`, `V03-PROTO R01–R02`) and fresh task-scoped local pre-audits. Per [`DAIRA20_AMENDMENT_V1_1.md`](DAIRA20_AMENDMENT_V1_1.md) §7 (accepted in `R05`), earlier December 7 reviews were separate-context AI-assisted workflows rather than independent human peer review; reusable review skills were packaged subsequently as **Mira Bouncer `0.1.2`** (historical receipt `mira-bouncer-0.1.2.zip`, `637,682` B, SHA-256 `112b713d...`; public downloads withdrawn December 10, 2026 while maintained privately) and read locally as plain-text Markdown skills prior to `c39ea1d`. Scientific validity rests solely on the repository's code, tests, and receipts.
+Throughout DAIRA-20 and `v0.3`, rapid engineering was paired with repeated separate-context AI-assisted adversarial reviews (`DAIRA20 R01–R05`, `V03-PROTO R01–R02`) and fresh task-scoped local pre-audits. Per [`DAIRA20_AMENDMENT_V1_1.md`](DAIRA20_AMENDMENT_V1_1.md) §7 (accepted in `R05`), earlier December 7 reviews were separate-context AI-assisted workflows rather than independent human peer review; reusable review skills were packaged subsequently as **Mira Bouncer `0.1.2`** (historical receipt `mira-bouncer-0.1.2.zip`, `637,682` B, SHA-256 `112b713d...`; public downloads withdrawn December 10, 2026; earlier copies retain their original terms) and read locally as plain-text Markdown skills prior to `c39ea1d`. Scientific validity rests solely on the repository's code, tests, and receipts.
 
 ---
 
