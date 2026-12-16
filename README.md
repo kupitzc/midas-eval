@@ -92,7 +92,7 @@ Requires Python 3.11–3.13 and [`uv`](https://docs.astral.sh/uv/).
 
 ```powershell
 # 1. Install isolated Python 3.12 Bayesian environment (PyMC 6 + nutpie + ArviZ + Numba + pytest)
-uv sync --python 3.12 --extra bayes --extra dev
+uv sync --python 3.12 --extra bayes --extra dev --extra benchmarks
 
 # 2. Verify code hygiene & all unit tests (Inspect AI, lm-eval, Design Audit, Unified Manifold, Judge BT, WienerFPT, Sports MIDAS)
 uv run ruff check src tests scripts
