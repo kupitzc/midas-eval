@@ -23,6 +23,7 @@ Every module follows the same four-stage **data → artifact** pipeline so you c
 | | [`models/sports_midas.py`](src/midas_eval/models/sports_midas.py) | Domain-transfer case study: phased MLB latent score generators, market-residual checks, and EV stopping rules. |
 | | [`models/continuous_ordinal_midas.py`](src/midas_eval/models/continuous_ordinal_midas.py) | Native continuous/logit-bounded Student-t (`ContinuousBoundedMidas`), cumulative `OrderedLogistic` (`OrdinalMidas`), and competing-cause multinomial models. |
 | | [`models/marginalization.py`](src/midas_eval/models/marginalization.py), [`models/fast_marginal_op.py`](src/midas_eval/models/fast_marginal_op.py), [`models/residual_stacking.py`](src/midas_eval/models/residual_stacking.py) | Exact sufficient-statistic compression, closed-form/Gauss–Hermite 1D marginalization, and out-of-fold GBDT residual stacking (`v0.3` R&D). |
+| | [`agreement.py`](src/midas_eval/agreement.py) | Binary rater agreement for judge audits: Cohen's kappa beside PABAK (chance fixed at 50/50, so a rater who passes nearly everything no longer forces kappa to 0) and an exact beta-binomial posterior interval for agreement. |
 | **4. Escalate & Present** | [`workflow.py`](src/midas_eval/workflow.py), [`simulate.py`](src/midas_eval/simulate.py), [`palette.py`](src/midas_eval/palette.py) | 5-tier MCMC compute ladder (`dry → final`), exception-first convergence auditing, synthetic recovery generators, and the shared Orange–Teal–Lavender figure palette. |
 
 ---
