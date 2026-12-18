@@ -112,9 +112,14 @@ def _extract_limit_censoring(
     eval_config: dict[str, Any],
     elapsed_sec: float,
     tokens_val: float,
-    censor_fraction: float = 0.98,
+    censor_fraction: float | None = 0.98,
 ) -> tuple[bool, float, float]:
     """Detect whether an Inspect sample hit a resource limit (right-censored compute).
+
+    An explicit ``sample.limit`` always counts. ``censor_fraction`` also
+    censors runs that used at least that fraction of a configured limit
+    without a recorded stop (for older logs); ``None`` turns this off, so
+    only recorded limit stops are censored.
 
     Returns ``(is_right_censored, time_limit_sec, token_limit)``.
     """
@@ -138,6 +143,8 @@ def _extract_limit_censoring(
     elif isinstance(limit_obj, str) and limit_obj.strip():
         explicit_limit = True
 
+    if censor_fraction is None:
+        return explicit_limit, time_limit_sec, token_limit
     hit_time = bool(
         np.isfinite(elapsed_sec)
         and np.isfinite(time_limit_sec)
@@ -162,6 +169,7 @@ def _parse_inspect_log_objects(
     scorer_name: str | None = None,
     pass_threshold: float = 0.5,
     default_human_minutes: float = 30.0,
+    censor_fraction: float | None = 0.98,
 ) -> list[dict[str, Any]]:
     """Convert parsed Inspect `header` + `samples` dicts into canonical MIDAS rows."""
     eval_meta = header.get("eval") or {}
@@ -205,7 +213,7 @@ def _parse_inspect_log_objects(
         elapsed_sec = float(elapsed_raw) if (elapsed_raw is not None and float(elapsed_raw) > 0) else float("nan")
 
         is_cens, time_limit_sec, token_limit = _extract_limit_censoring(
-            sample, eval_config, elapsed_sec, tokens_val
+            sample, eval_config, elapsed_sec, tokens_val, censor_fraction=censor_fraction
         )
 
         if compute_metric == "tokens":
@@ -263,8 +271,8 @@ def _read_eval_with_inspect(log_path: Path) -> tuple[dict[str, Any], list[dict[s
     except ImportError as exc:
         raise ValueError(
             f"{log_path.name} uses a ZIP compression method this Python cannot read "
-            "(zstd, written by recent Inspect versions). Install `inspect-ai`, use "
-            "Python >= 3.14, or convert the log first: `inspect log convert --to json`."
+            "(zstd, written by recent Inspect versions). Install `inspect-ai` "
+            "or convert the log first: `inspect log convert --to json`."
         ) from exc
     raw = read_eval_log(str(log_path)).model_dump(mode="json", exclude_none=True)
     samples = list(raw.pop("samples", None) or [])
@@ -278,6 +286,7 @@ def load_inspect_log(
     scorer_name: str | None = None,
     pass_threshold: float = 0.5,
     default_human_minutes: float = 30.0,
+    censor_fraction: float | None = 0.98,
     drop_fatal_errors: bool = False,
 ) -> pd.DataFrame:
     """Load a single UK AISI `Inspect AI` `.eval` ZIP archive or `.json` log file."""
@@ -313,6 +322,7 @@ def load_inspect_log(
         scorer_name=scorer_name,
         pass_threshold=pass_threshold,
         default_human_minutes=default_human_minutes,
+        censor_fraction=censor_fraction,
     )
     if not rows:
         raise ValueError(f"No valid scored samples parsed from Inspect log {log_path.name}.")
@@ -327,6 +337,7 @@ def load_inspect_eval_logs(
     scorer_name: str | None = None,
     pass_threshold: float = 0.5,
     default_human_minutes: float = 30.0,
+    censor_fraction: float | None = 0.98,
     drop_fatal_errors: bool = False,
 ) -> pd.DataFrame:
     """Pool a directory (or single file) of `Inspect AI` `.eval` / `.json` logs into one MIDAS table."""
@@ -338,6 +349,7 @@ def load_inspect_eval_logs(
             scorer_name=scorer_name,
             pass_threshold=pass_threshold,
             default_human_minutes=default_human_minutes,
+        censor_fraction=censor_fraction,
             drop_fatal_errors=drop_fatal_errors,
         )
 
@@ -354,6 +366,7 @@ def load_inspect_eval_logs(
             scorer_name=scorer_name,
             pass_threshold=pass_threshold,
             default_human_minutes=default_human_minutes,
+        censor_fraction=censor_fraction,
             drop_fatal_errors=drop_fatal_errors,
         )
         for f in files

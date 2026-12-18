@@ -9,12 +9,18 @@ up the coords and dims ``extract_features`` already made.
 HiBayES treats ``obs`` as the only observable (``prior_features`` sets it to
 ``None``). Models here with a second likelihood treat ``obs is None`` as
 "prior mode" and drop their other observations too, so prior predictive
-checks stay prior-only.
+checks stay prior-only. For the same reason HiBayES saves only ``obs`` in
+``observed_data``; the second site's values stay in the features.
+
+Per-model summaries (``median_*``, ``p_success_by_budget``) are at the
+average of the tasks in the data. Task effects are zero-mean in their
+population, not in the sample, so this differs from "a task with effect 0".
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import ClassVar
 
 import jax.numpy as jnp
 import numpy as np
@@ -23,9 +29,12 @@ import numpyro.distributions as dist
 from hibayes.model import Model, model
 from hibayes.model.models import check_features
 from hibayes.process import Features
+from jax.scipy.special import log_ndtr
 from jax.scipy.stats import norm
+from numpyro.distributions import constraints
+from numpyro.distributions.util import promote_shapes
 
-_GL_NODES, _GL_WEIGHTS = np.polynomial.legendre.leggauss(64)
+_GL_NODES, _GL_WEIGHTS = np.polynomial.legendre.leggauss(24)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -60,47 +69,98 @@ def _log_time_frame(features: Features, prefix: str = "log_time"):
     return center, scale
 
 
+class RightCensoredLogNormal(dist.Distribution):
+    """LogNormal observation that is right-censored where ``censored`` is true.
+
+    A censored row contributes log P(T > t) = log Phi(-(log t - loc) / scale),
+    computed with ``log_ndtr`` so it stays accurate (with a non-zero
+    gradient) far into the tail. NumPyro's generic RightCensoredDistribution
+    clips the survival probability there. Samples are the latent,
+    uncensored times.
+    """
+
+    arg_constraints: ClassVar[dict] = {"loc": constraints.real, "scale": constraints.positive}
+    support = constraints.positive
+    reparametrized_params: ClassVar[list] = ["loc", "scale"]
+
+    def __init__(self, loc, scale, censored, *, validate_args=None):
+        self.loc, self.scale, self.censored = promote_shapes(
+            loc, scale, jnp.asarray(censored, dtype=bool)
+        )
+        batch_shape = jnp.broadcast_shapes(jnp.shape(loc), jnp.shape(scale), jnp.shape(censored))
+        super().__init__(batch_shape=batch_shape, validate_args=validate_args)
+
+    def sample(self, key, sample_shape=()):
+        return dist.LogNormal(self.loc, self.scale).expand(self.batch_shape).sample(key, sample_shape)
+
+    def log_prob(self, value):
+        z = (jnp.log(value) - self.loc) / self.scale
+        observed = dist.LogNormal(self.loc, self.scale).log_prob(value)
+        return jnp.where(self.censored, log_ndtr(-z), observed)
+
+
 def _censored_lognormal_site(name, loc, scale, value, censored, mask=None):
     """Right-censored LogNormal observation; plain prior/posterior draw when ``value`` is None."""
     base = dist.LogNormal(loc, scale)
     if value is None:
         d = base
     else:
-        d = dist.RightCensoredDistribution(base, censored=jnp.asarray(censored, dtype=bool))
+        d = RightCensoredLogNormal(loc, scale, censored)
     if mask is not None:
         d = d.mask(mask)
     return numpyro.sample(name, d, obs=value)
 
 
+_GIVE_UP_BREAKS = jnp.asarray([-8.0, -4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 8.0])
+
+
 def cumulative_incidence(log_budget, loc_s, sd_s, loc_g=None, sd_g=None):
     """P(success by budget B). Without a give-up hazard: Phi((log B - loc_s)/sd_s).
 
-    With one (cause-specific, independent latent log-normal times):
-    integral over log-time u <= log B of phi_s(u) * S_g(u), by 64-point
-    Gauss-Legendre on [loc_s - 10 sd_s, log B]. Works on numpy or jax arrays
-    that broadcast together.
+    With one (cause-specific, independent latent log-normal times) it is the
+    integral, in the standardised success scale z = (u - loc_s)/sd_s, of
+    phi(z) * S_g(loc_s + sd_s z) for z up to z_B = (log B - loc_s)/sd_s.
+
+    The give-up survival S_g can drop sharply when sd_g is small, so the
+    range [-10, z_B] is split at the points where the give-up time is
+    loc_g + k sd_g (k = 0, +-1, +-2, +-4, +-8), and each piece gets 24-point
+    Gauss-Legendre. The result is clipped to [0, Phi(z_B)], its theoretical
+    range. Works on numpy or jax arrays that broadcast together.
     """
+    z_b = (log_budget - loc_s) / sd_s
     if loc_g is None:
-        return norm.cdf((log_budget - loc_s) / sd_s)
-    lo = loc_s - 10.0 * sd_s
-    hi = jnp.maximum(log_budget, lo)
-    half = (hi - lo) / 2.0
-    mid = (hi + lo) / 2.0
-    nodes = jnp.asarray(_GL_NODES)
-    weights = jnp.asarray(_GL_WEIGHTS)
-    u = mid[..., None] + half[..., None] * nodes
-    dens = norm.pdf((u - loc_s[..., None]) / sd_s[..., None]) / sd_s[..., None]
-    surv_g = norm.sf((u - loc_g[..., None]) / sd_g[..., None])
-    return half * jnp.sum(weights * dens * surv_g, axis=-1)
+        return norm.cdf(z_b)
+    loc_s, sd_s, loc_g, sd_g, z_b = jnp.broadcast_arrays(
+        jnp.asarray(loc_s), jnp.asarray(sd_s), jnp.asarray(loc_g), jnp.asarray(sd_g), jnp.asarray(z_b)
+    )
+    lo = jnp.full_like(z_b, -10.0)
+    hi = jnp.maximum(z_b, lo)
+    breaks = (loc_g[..., None] + sd_g[..., None] * _GIVE_UP_BREAKS - loc_s[..., None]) / sd_s[..., None]
+    edges = jnp.sort(
+        jnp.concatenate([lo[..., None], jnp.clip(breaks, lo[..., None], hi[..., None]), hi[..., None]], axis=-1),
+        axis=-1,
+    )
+    a, b = edges[..., :-1], edges[..., 1:]
+    half, mid = (b - a) / 2.0, (b + a) / 2.0
+    z = mid[..., None] + half[..., None] * jnp.asarray(_GL_NODES)
+    u = loc_s[..., None, None] + sd_s[..., None, None] * z
+    integrand = norm.pdf(z) * norm.sf((u - loc_g[..., None, None]) / sd_g[..., None, None])
+    total = jnp.sum(half * jnp.sum(jnp.asarray(_GL_WEIGHTS) * integrand, axis=-1), axis=-1)
+    return jnp.clip(total, 0.0, norm.cdf(z_b))
 
 
-def _budget_coords_and_dims(ability_factor: str, budgets: Sequence[float] | None):
+def _budget_coords_and_dims(
+    ability_factor: str, budgets: Sequence[float] | None, give_up_factors: Sequence[str] | None = None
+):
     def coords_and_dims(coords, dims):
         if budgets:
             coords["budget"] = [float(b) for b in budgets]
             dims["p_success_by_budget"] = [ability_factor, "budget"]
         if ability_factor in coords:
             dims["median_success_time"] = [ability_factor]
+        for f in give_up_factors or []:
+            if f in coords:
+                dims[f"give_up_{f}_effects"] = [f]
         return coords, dims
 
     return coords_and_dims
@@ -250,8 +310,10 @@ def _aft_model(
             features["censored"],
         )
 
-        # per-level summaries at an average task (task effect = 0)
-        loc_s = center + scale * (alpha + a_eff)
+        # Per-level summaries at the average task *of the tasks in the data*
+        # (the mean fitted task effect), not at a hypothetical task with effect 0.
+        t_mean = jnp.mean(t_eff) if item_factor else 0.0
+        loc_s = center + scale * (alpha + a_eff + t_mean)
         sd_s = scale * sigma * jnp.ones_like(loc_s)
         numpyro.deterministic(f"median_{deterministic_prefix}", jnp.exp(loc_s))
 
@@ -311,7 +373,11 @@ def _aft_model(
        log-normal process with its own model levels; the two latent times are
        independent given the effects.
     5. The success probability within a budget B is the chance the success
-       time falls below B (and, with give-ups, before the run gives up).
+       time falls below B (and, with give-ups, before the run gives up),
+       reported per model at the average of the tasks in the data.
+    6. Predictive draws of ``obs`` are latent success times, not observed run
+       lengths: a draw above the limit means "would not have succeeded in
+       time".
     """
 )
 def time_to_success_lognormal(
@@ -343,7 +409,9 @@ def time_to_success_lognormal(
         prior_sigma_scale=prior_sigma_scale,
         deterministic_prefix="success_time",
     )
-    fn.coords_and_dims = _budget_coords_and_dims(ability_factor, budgets)
+    fn.coords_and_dims = _budget_coords_and_dims(
+        ability_factor, budgets, (give_up_factors or [ability_factor]) if competing else []
+    )
     return fn
 
 
@@ -478,7 +546,10 @@ def joint_accuracy_censored_compute(
             features["compute_censored"],
             mask=features.get("compute_mask"),
         )
-        numpyro.deterministic("median_compute", jnp.exp(center + scale * (alpha_c + compute_level)))
+        # at the average length of the tasks in the data
+        numpyro.deterministic(
+            "median_compute", jnp.exp(center + scale * (alpha_c + compute_level + jnp.mean(length)))
+        )
 
     def coords_and_dims(coords, dims):
         if ability_factor in coords:

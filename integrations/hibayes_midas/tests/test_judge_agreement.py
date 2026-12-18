@@ -35,3 +35,8 @@ def test_missing_dropped_and_validation():
         judge_agreement(np.array([0, 2]), np.array([0, 1]))
     with pytest.raises(ValueError):
         judge_agreement(np.array([]), np.array([]))
+
+
+def test_prior_must_be_positive():
+    with pytest.raises(ValueError, match="prior"):
+        judge_agreement(np.array([1, 0]), np.array([1, 0]), prior=(1.0, 0.0))

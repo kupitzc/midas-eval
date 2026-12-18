@@ -16,25 +16,39 @@ hibayes-full --config config_hibayes.yaml --out out --no-tui
 # 3. midas-eval side (midas-eval env, from the midas-eval repo root)
 uv run python integrations/hibayes_midas/examples/cross_check/run_midas_eval.py \
     integrations/hibayes_midas/examples/cross_check/logs_json \
-    integrations/hibayes_midas/examples/cross_check/out_midas --tier quick
+    integrations/hibayes_midas/examples/cross_check/out_midas --tier long
 
 # 4. compare (hibayes-midas env)
 python compare.py out out_midas
 ```
 
-## First result (synthetic logs, 2026-12-18)
+## What `compare.py` checks
 
-Setup: 6 models × 30 tasks, 2 scaffolds, 2 epochs, 474 runs after dropping errors.
+Before comparing any estimate, it checks that both sides fit the same data: the same models (one to one), the same number of runs, and the same number of limit-censored runs. Both sides censor only runs with a recorded Inspect limit stop. midas-eval's near-limit heuristic for older logs is turned off (`censor_fraction=None`).
 
-| Quantity | HiBayES + plugin (NumPyro) | midas-eval (PyMC + nutpie) | Agreement |
+Agreement criteria are fixed in `compare.py` before any real-log run:
+
+* rank correlation of centred abilities ≥ 0.9;
+* every model's centred ability within 0.25 logits;
+* r-hat ≤ 1.01 on the compared abilities on both sides.
+
+The worst r-hat over all parameters is printed alongside. Exit code: 0 agree, 1 disagree, 2 different data.
+
+These are descriptive screening thresholds, not an equivalence test. The two sides also use different priors (each package's defaults), so small differences are expected.
+
+## Result on synthetic logs (2026-12-18)
+
+Setup: 6 models × 30 tasks, 2 scaffolds, 2 epochs. 474 runs after dropping errors, 4 of them limit-censored, the same on both sides.
+
+| Quantity | HiBayES + plugin (NumPyro) | midas-eval (PyMC + nutpie, `long` tier) | Result |
 |---|---|---|---|
-| Per-model ability, centred (crossed IRT) | `crossed_irt_binomial` | `agent_midas`, accuracy only | Spearman ρ = 1.000, max \|diff\| = 0.014 logits |
-| Per-model compute level, centred log (joint, censored) | `joint_accuracy_censored_compute` | `agent_midas`, joint | max \|diff\| = 0.004 |
+| Per-model ability, centred (crossed IRT) | `crossed_irt_binomial` | `agent_midas`, accuracy only | ρ = 1.000, max \|diff\| = 0.018 logits: **AGREE** |
+| Per-model compute level, centred log (joint, censored) | `joint_accuracy_censored_compute` | `agent_midas`, joint | max \|diff\| = 0.002 (report only) |
 
-Diagnostics:
-* HiBayES crossed fit: all checks passed.
-* HiBayES joint fit: r-hat, ESS and connectedness passed, with 1 divergence in 8,000 draws. That's a small-group funnel (6 models feeding a 2×2 trait correlation). Not tuned away; flagged.
+Diagnostics, reported as they are:
 
-This synthetic set has only 5 limit-censored runs, so the censoring contrast is small here. The contrast the cross-check exists to show needs a real log set with frequent limit stops: agentic tasks with tight token or time limits. The log set is to be agreed with the HiBayES maintainers.
+* **HiBayES crossed fit:** every check passed.
+* **HiBayES joint fit:** r-hat, ESS and connectedness passed. NumPyro reported 1 divergence in 8,000 draws, and the divergence checker flags it. We haven't diagnosed its cause.
+* **midas-eval accuracy fit:** the compared abilities converged (r-hat 1.010, at the threshold), but the between-model spread `sigma_theta` mixed poorly (r-hat 1.058, bulk ESS 45). With only 6 models that's a weakly identified scale. It doesn't move the abilities, but it is a midas-eval issue to fix, not a reason to trust the screen more.
 
-Agreement criteria are fixed in `compare.py` before any real-log run.
+Only 4 runs hit a limit in this synthetic set, so this run shows that the two packages agree, not what censoring changes. The censoring contrast needs a real log set with frequent limit stops (agentic tasks with tight token or time limits), still to be agreed with the HiBayES maintainers. The censor-versus-competing-risk contrast on synthetic data is in `../time_to_success/`.

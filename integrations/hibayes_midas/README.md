@@ -9,11 +9,11 @@ Status: first pass (v0.1.0), built against HiBayES 1.0.4 / NumPyro 0.22 / Inspec
 | Stage | Component | What it does |
 |---|---|---|
 | load | `limit_extractor` | Records whether a run hit a resource limit (`sample.limit`), which one, the limit value, tokens and working time. Optional near-limit inference for old logs, off by default. |
-| load | `error_extractor` | Flags runs that ended on an infrastructure error (`sample.error`), with retries. |
+| load | `error_extractor` | Flags runs that ended on an infrastructure error (`sample.error`), with retries. Error text is opt-in (`include_message: true`). |
 | load | `scaffold_extractor` | Names the solver chain (agent scaffold) from `eval_log.plan`. |
-| process | `classify_run_outcome` | `success` / `limit` / `early_failure` / `error` per run. |
+| process | `classify_run_outcome` | `success` / `limit` / `early_failure` / `error` per run. A missing score stops the run by default (`on_missing_score`) rather than counting as a failure. |
 | process | `drop_run_outcomes` | Drops runs by outcome (default: `error`). |
-| process | `prepare_time_to_event` | Builds time-to-success columns: successes are events, limit stops are right-censored, early wrong stops are censored, dropped, or kept as competing give-up events. |
+| process | `prepare_time_to_event` | Builds time-to-success columns: successes are events, limit stops are right-censored, early wrong stops are censored, dropped, or kept as competing give-up events. A limit's value is used only for a measurement in the same units (a token limit never becomes a time). |
 | process | `extract_time_to_event_features` | `obs`, `censored`, `give_up`, plus a log-time centre and scale for priors. |
 | process | `extract_censored_compute_features` | Per-attempt compute as a censored second likelihood, alongside accuracy in `obs`. |
 | process | `audit_design_connectedness` | Pre-fit gate: are `model x task` (or any pair) one connected graph? `warn`, `raise` or `keep_largest`. |
@@ -66,6 +66,10 @@ A complete runnable example on synthetic Inspect logs is in `examples/`.
 * **Success within a fixed budget**: a limit stop is a failure. Use HiBayES's binomial models or `crossed_irt_binomial`.
 * **Compute or time to success**: a limit stop is right-censored at the compute it used. Use `time_to_success_lognormal`.
 * **Early wrong stop**: censoring it assumes the run could still have succeeded. `early_failure: competing` instead models giving up as a competing outcome, and reports the cumulative incidence of success by budget.
+
+## Notes for the HiBayES maintainers
+
+[`docs/SUGGESTIONS.md`](docs/SUGGESTIONS.md) lists the places in HiBayES that made these plugins harder to write, with what we'd suggest and why. All of it is optional.
 
 ## Running the tests
 

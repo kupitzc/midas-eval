@@ -69,8 +69,8 @@ class SyntheticTruth:
         """Monte Carlo truth per model at one task length.
 
         ``task_length`` defaults to the *sample mean* of the drawn task
-        lengths: the fitted models' task effects are zero-mean over the tasks
-        actually run, so their "average task" is the sample-average task.
+        lengths, matching the fitted models, which report per-model summaries
+        at the mean fitted task effect (the average of the tasks in the data).
         ``competing=True`` gives the cumulative incidence P(T_s <= B, T_s < T_g);
         ``competing=False`` gives the net P(T_s <= B), which is what a model that
         censors early stops estimates.

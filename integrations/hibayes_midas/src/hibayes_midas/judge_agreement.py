@@ -54,8 +54,13 @@ def judge_agreement(
 ) -> JudgeAgreement:
     """Agreement summary for paired binary verdicts ``a`` and ``b`` (0/1 or bool).
 
-    Rows where either verdict is missing are dropped.
+    Rows where either verdict is missing are dropped. The interval treats each
+    pair as an independent agree/disagree trial (Beta-binomial). Repeated
+    attempts at one task are not independent; for those, compare per task or
+    read the interval as optimistic.
     """
+    if len(prior) != 2 or not all(np.isfinite(x) and x > 0 for x in prior):
+        raise ValueError("prior must be two positive, finite Beta parameters")
     a = np.asarray(a, dtype=float).ravel()
     b = np.asarray(b, dtype=float).ravel()
     if a.shape != b.shape:

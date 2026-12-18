@@ -29,7 +29,24 @@ if TYPE_CHECKING:
     from hibayes.analysis_state import AnalysisState
     from hibayes.ui import ModellingDisplay
 
-OUTCOMES = ("success", "limit", "early_failure", "error")
+OUTCOMES = ("success", "limit", "early_failure", "error", "missing_score")
+
+# Which Inspect ``limit.type`` values are measured in the units of each column.
+# A limit's value replaces a measurement only when the units match: a
+# 100,000-token limit says nothing about how many seconds a run took.
+LIMIT_TYPES_FOR_COLUMN: dict[str, tuple[str, ...]] = {
+    "total_tokens": ("token",),
+    "working_time": ("working",),
+    "total_time": ("time",),
+}
+
+
+def _matching_limit_mask(df: pd.DataFrame, column: str, limit_types: list[str] | None) -> np.ndarray:
+    """Rows whose recorded limit is in the same units as ``column``."""
+    types = tuple(limit_types) if limit_types is not None else LIMIT_TYPES_FOR_COLUMN.get(column, ())
+    if "limit_type" not in df or not types:
+        return np.zeros(len(df), dtype=bool)
+    return df["limit_type"].astype(str).isin(types).to_numpy()
 
 
 def _log(display, msg: str) -> None:
@@ -57,6 +74,7 @@ def classify_run_outcome(
     score_column: str = "score",
     success_threshold: float = 0.5,
     output_column: str = "run_outcome",
+    on_missing_score: Literal["raise", "label", "early_failure"] = "raise",
 ) -> DataProcessor:
     """Label each run ``success``, ``limit``, ``early_failure`` or ``error``.
 
@@ -64,17 +82,33 @@ def classify_run_outcome(
     ``success_threshold``), then a limit stop, and anything left is a run that
     stopped on its own with a wrong answer. ``has_error`` and ``hit_limit``
     are optional; without them those outcomes cannot be assigned.
+
+    A missing score is never silently a failure. ``on_missing_score``:
+    ``raise`` (default) stops; ``label`` marks those runs ``missing_score``
+    (drop them with ``drop_run_outcomes``); ``early_failure`` counts them as
+    wrong answers, if that is what a missing score means in your eval.
+    Errored and limit-stopped runs may have no score; they are not affected.
     """
+    if on_missing_score not in ("raise", "label", "early_failure"):
+        raise ValueError("on_missing_score must be 'raise', 'label' or 'early_failure'")
 
     def run(state: AnalysisState, display: ModellingDisplay | None = None) -> AnalysisState:
         df = state.processed_data
         _require(df, [score_column], "classify_run_outcome")
-        success = df[score_column].astype(float) >= success_threshold
-        limit = df["hit_limit"].astype(bool) if "hit_limit" in df else False
-        error = df["has_error"].astype(bool) if "has_error" in df else False
+        score = pd.to_numeric(df[score_column], errors="coerce").astype(float)
+        success = (score >= success_threshold).to_numpy()
+        limit = df["hit_limit"].astype(bool).to_numpy() if "hit_limit" in df else np.zeros(len(df), bool)
+        error = df["has_error"].astype(bool).to_numpy() if "has_error" in df else np.zeros(len(df), bool)
+        missing = score.isna().to_numpy() & ~error & ~limit
+        if missing.any() and on_missing_score == "raise":
+            raise ValueError(
+                f"classify_run_outcome: {int(missing.sum())} runs have no '{score_column}' and no "
+                "error or limit. Set on_missing_score to 'label' or 'early_failure'."
+            )
+        missing_label = "missing_score" if on_missing_score == "label" else "early_failure"
         out = np.select(
-            [error, success, limit],
-            ["error", "success", "limit"],
+            [error, success, limit, missing],
+            ["error", "success", "limit", missing_label],
             default="early_failure",
         )
         df[output_column] = pd.Categorical(out, categories=list(OUTCOMES))
@@ -109,6 +143,7 @@ def prepare_time_to_event(
     outcome_column: str = "run_outcome",
     early_failure: Literal["censor", "drop", "competing"] = "competing",
     use_limit_value_for_censoring: bool = True,
+    limit_types: list[str] | None = None,
 ) -> DataProcessor:
     """Build time-to-success columns from run outcomes.
 
@@ -117,8 +152,12 @@ def prepare_time_to_event(
     known to exceed ``event_time``:
 
     * ``success``: event observed at ``event_time``.
-    * ``limit``: right-censored. With ``use_limit_value_for_censoring`` the
-      censoring point is the larger of the use recorded and the limit hit.
+    * ``limit``: right-censored. With ``use_limit_value_for_censoring`` and a
+      limit in the same units as ``time_column`` (``limit_types``; by default
+      ``token`` for ``total_tokens``, ``working`` for ``working_time``,
+      ``time`` for ``total_time``), the censoring point is the larger of the
+      use recorded and the limit. A limit in other units (a time limit when
+      counting tokens) still censors the run, at the use recorded.
     * ``early_failure`` (stopped on its own, wrong answer), set by
       ``early_failure``:
 
@@ -140,16 +179,16 @@ def prepare_time_to_event(
         df = state.processed_data
         _require(df, [time_column, outcome_column], "prepare_time_to_event")
         outcome = df[outcome_column].astype(str)
-        if (outcome == "error").any():
+        if outcome.isin(["error", "missing_score"]).any():
             raise ValueError(
-                "prepare_time_to_event: runs with outcome 'error' are still present. "
-                "Add drop_run_outcomes before this processor."
+                "prepare_time_to_event: runs with outcome 'error' or 'missing_score' are still "
+                "present. Add drop_run_outcomes before this processor."
             )
         t = df[time_column].astype(float).to_numpy()
         if use_limit_value_for_censoring and "limit_value" in df:
             lim = df["limit_value"].astype(float).to_numpy()
-            is_lim = (outcome == "limit").to_numpy()
-            t = np.where(is_lim & np.isfinite(lim), np.fmax(t, lim), t)
+            same_units = (outcome == "limit").to_numpy() & _matching_limit_mask(df, time_column, limit_types)
+            t = np.where(same_units & np.isfinite(lim), np.fmax(t, lim), t)
 
         keep = np.isfinite(t) & (t > 0)
         if early_failure == "drop":
@@ -216,6 +255,7 @@ def extract_censored_compute_features(
     hit_limit_column: str = "hit_limit",
     obs_name: str = "compute_obs",
     censored_name: str = "compute_censored",
+    limit_types: list[str] | None = None,
 ) -> DataProcessor:
     """Expose per-attempt compute as a right-censored feature pair.
 
@@ -223,6 +263,11 @@ def extract_censored_compute_features(
     compute goes to ``compute_obs`` / ``compute_censored``. Rows without a
     positive compute value are kept for accuracy and given a mask
     (``compute_mask`` = 0) so they drop out of the compute likelihood only.
+
+    Any limit stop censors compute. The limit's value is used as the
+    censoring point only when it is in the same units as ``compute_column``
+    (see ``prepare_time_to_event``); otherwise the recorded use is kept, and
+    a missing value stays missing.
     """
 
     def run(state: AnalysisState, display: ModellingDisplay | None = None) -> AnalysisState:
@@ -232,7 +277,8 @@ def extract_censored_compute_features(
         if "limit_value" in df and hit_limit_column in df:
             lim = df["limit_value"].astype(float).to_numpy()
             hit = df[hit_limit_column].astype(bool).to_numpy()
-            c = np.where(hit & np.isfinite(lim), np.fmax(np.nan_to_num(c, nan=0.0), lim), c)
+            same_units = hit & _matching_limit_mask(df, compute_column, limit_types) & np.isfinite(lim)
+            c = np.where(same_units, np.fmax(np.nan_to_num(c, nan=0.0), lim), c)
         ok = np.isfinite(c) & (c > 0)
         cens = df[hit_limit_column].astype(bool).to_numpy() if hit_limit_column in df else np.zeros(len(df), bool)
         center, spread = _log_frame(c[ok]) if ok.any() else (0.0, 1.0)
@@ -279,6 +325,8 @@ def audit_design_connectedness(
 
     def run(state: AnalysisState, display: ModellingDisplay | None = None) -> AnalysisState:
         df = state.processed_data
+        if df is None or len(df) == 0:
+            raise ValueError("audit_design_connectedness: no rows to audit")
         verdicts, problems = [], []
         for row_f, col_f in pairs:
             rep = audit_pair(df, row_f, col_f)
@@ -301,6 +349,21 @@ def audit_design_connectedness(
                 mask = largest_component_mask(df, rep)
                 _log(display, f"keep_largest: dropping {int((~mask).sum())} rows outside the largest {row_f} x {col_f} component")
                 df = df.loc[mask].reset_index(drop=True)
+        if on_disconnected == "keep_largest" and problems:
+            # Dropping rows for one pair can split another; repeat until every pair holds.
+            for _ in range(10):
+                broken = [p for p in pairs if not audit_pair(df, *p).is_connected]
+                if not broken:
+                    break
+                for row_f, col_f in broken:
+                    rep = audit_pair(df, row_f, col_f)
+                    df = df.loc[largest_component_mask(df, rep)].reset_index(drop=True)
+            else:
+                raise ValueError("keep_largest did not reach a design connected in every pair")
+            if len(df) == 0:
+                raise ValueError("keep_largest left no rows")
+            for v, (row_f, col_f) in zip(verdicts, pairs):
+                v["connected_after_filter"] = audit_pair(df, row_f, col_f).is_connected
         state.add_table(pd.DataFrame(verdicts), "design_connectedness")
         if problems and on_disconnected == "raise":
             raise ValueError("Design is disconnected:\n  " + "\n  ".join(problems))

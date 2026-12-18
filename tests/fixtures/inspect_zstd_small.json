@@ -1,0 +1,187 @@
+{
+  "version": 2,
+  "status": "success",
+  "eval": {
+    "eval_id": "CqGBYBsz8GiRiABqrPPSfy",
+    "run_id": "",
+    "created": "2026-12-18T00:00:00+00:00",
+    "task": "synthetic_agentic",
+    "task_id": "",
+    "task_version": 0,
+    "task_attribs": {},
+    "task_args": {},
+    "task_args_passed": {},
+    "solver_args_passed": {},
+    "dataset": {
+      "name": "synthetic_agentic",
+      "samples": 4
+    },
+    "model": "synthetic/agent-a",
+    "model_generate_config": {},
+    "model_args": {},
+    "config": {
+      "epochs": 1,
+      "token_limit": 150000
+    },
+    "packages": {}
+  },
+  "plan": {
+    "name": "react",
+    "steps": [
+      {
+        "solver": "react",
+        "params": {},
+        "params_passed": {}
+      }
+    ],
+    "config": {}
+  },
+  "stats": {
+    "started_at": "",
+    "completed_at": "",
+    "model_usage": {},
+    "role_usage": {},
+    "connection_limit_history": []
+  },
+  "invalidated": false,
+  "tags": [],
+  "metadata": {},
+  "samples": [
+    {
+      "id": "fam0/task00",
+      "epoch": 1,
+      "input": "Solve fam0/task00",
+      "target": "pass",
+      "messages": [],
+      "output": {
+        "model": "",
+        "choices": [],
+        "completion": ""
+      },
+      "scores": {
+        "accuracy": {
+          "value": "C",
+          "history": []
+        }
+      },
+      "metadata": {
+        "task_family": "fam0"
+      },
+      "store": {},
+      "events": [],
+      "model_usage": {
+        "synthetic/agent-a": {
+          "input_tokens": 101839,
+          "output_tokens": 25460,
+          "total_tokens": 127299
+        }
+      },
+      "role_usage": {},
+      "total_time": 282.88666666666666,
+      "working_time": 254.598,
+      "attachments": {}
+    },
+    {
+      "id": "fam0/task02",
+      "epoch": 1,
+      "input": "Solve fam0/task02",
+      "target": "pass",
+      "messages": [],
+      "output": {
+        "model": "",
+        "choices": [],
+        "completion": ""
+      },
+      "scores": {
+        "accuracy": {
+          "value": "I",
+          "history": []
+        }
+      },
+      "metadata": {
+        "task_family": "fam0"
+      },
+      "store": {},
+      "events": [],
+      "model_usage": {
+        "synthetic/agent-a": {
+          "input_tokens": 32066,
+          "output_tokens": 8017,
+          "total_tokens": 40083
+        }
+      },
+      "role_usage": {},
+      "total_time": 89.07333333333334,
+      "working_time": 80.166,
+      "attachments": {}
+    },
+    {
+      "id": "fam1/task01",
+      "epoch": 1,
+      "input": "Solve fam1/task01",
+      "target": "pass",
+      "messages": [],
+      "output": {
+        "model": "",
+        "choices": [],
+        "completion": ""
+      },
+      "scores": {
+        "accuracy": {
+          "value": "I",
+          "history": []
+        }
+      },
+      "metadata": {
+        "task_family": "fam1"
+      },
+      "store": {},
+      "events": [],
+      "model_usage": {
+        "synthetic/agent-a": {
+          "input_tokens": 33871,
+          "output_tokens": 8468,
+          "total_tokens": 42339
+        }
+      },
+      "role_usage": {},
+      "total_time": 94.08666666666667,
+      "working_time": 84.678,
+      "attachments": {}
+    },
+    {
+      "id": "fam1/task03",
+      "epoch": 1,
+      "input": "Solve fam1/task03",
+      "target": "pass",
+      "messages": [],
+      "output": {
+        "model": "",
+        "choices": [],
+        "completion": ""
+      },
+      "scores": {
+        "accuracy": {
+          "value": "I",
+          "history": []
+        }
+      },
+      "metadata": {
+        "task_family": "fam1"
+      },
+      "store": {},
+      "events": [],
+      "model_usage": {
+        "synthetic/agent-a": {
+          "input_tokens": 62933,
+          "output_tokens": 15734,
+          "total_tokens": 78667
+        }
+      },
+      "role_usage": {},
+      "total_time": 174.81555555555556,
+      "working_time": 157.334,
+      "attachments": {}
+    }
+  ]
+}

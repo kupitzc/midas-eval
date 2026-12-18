@@ -127,3 +127,34 @@ def test_cumulative_incidence_net_and_competing():
     assert float(cumulative_incidence(lb[None], ls, ss, lg, sg)[0]) == pytest.approx(mc, abs=3e-3)
     # budget far below support -> ~0
     assert float(cumulative_incidence(jnp.log(1.0)[None], ls, ss, lg, sg)[0]) < 1e-6
+
+
+def test_censored_tail_is_stable():
+    """Far in the tail the censored log-likelihood matches scipy and keeps a gradient."""
+    from hibayes_midas.models import RightCensoredLogNormal
+
+    z = 8.0
+    value = jnp.exp(jnp.array([z]))
+
+    def lp(loc):
+        return RightCensoredLogNormal(loc, 1.0, jnp.array([True])).log_prob(value).sum()
+
+    assert float(lp(0.0)) == pytest.approx(float(stats.norm.logsf(z)), rel=1e-5)
+    assert abs(float(jax.grad(lp)(0.0))) > 1.0
+
+
+@pytest.mark.parametrize("sd_g", [0.5, 0.05, 0.01])
+def test_cumulative_incidence_bounded_and_monotone(sd_g):
+    """Equal locations: P(success before give-up) can never exceed 1/2-ish ceilings or fall with budget."""
+    budgets = jnp.linspace(8.0, 14.0, 61)
+    loc, sd_s = jnp.array(11.0), jnp.array(0.6)
+    p = np.asarray(cumulative_incidence(budgets, loc, sd_s, jnp.array(11.0), jnp.array(sd_g)))
+    ceiling = 0.5  # P(T_s < T_g) for equal medians, independent normals
+    assert p.max() <= ceiling + 2e-3
+    assert np.all(np.diff(p) >= -1e-6)
+    r = np.random.default_rng(1)
+    ts, tg = r.normal(11.0, 0.6, 400_000), r.normal(11.0, sd_g, 400_000)
+    for b in (10.5, 11.0, 12.0):
+        mc = np.mean((ts <= b) & (ts < tg))
+        got = float(cumulative_incidence(jnp.array(b), loc, sd_s, jnp.array(11.0), jnp.array(sd_g)))
+        assert got == pytest.approx(mc, abs=4e-3)

@@ -115,17 +115,21 @@ def limit_extractor(near_limit_fraction: float | None = None) -> Extractor:
 
 
 @extractor
-def error_extractor(max_message_chars: int = 200) -> Extractor:
+def error_extractor(include_message: bool = False, max_message_chars: int = 200) -> Extractor:
     """Flag samples that ended on a runtime error rather than an agent outcome.
 
-    Columns: ``has_error``, ``error_message`` (truncated, ``""`` if none),
-    ``error_retries`` (number of earlier attempts that errored and were retried).
+    Columns: ``has_error``, ``error_message``, ``error_retries`` (number of
+    earlier attempts that errored and were retried).
+
+    ``error_message`` is ``""`` unless ``include_message`` is set. Error text
+    can carry prompts, paths or credentials from the run, so it is opt-in and
+    truncated to ``max_message_chars``.
     """
 
     def extract(sample: EvalSample, eval_log: EvalLog) -> dict[str, Any]:
         err = sample.error
         message = ""
-        if err is not None:
+        if err is not None and include_message:
             message = str(getattr(err, "message", err))[:max_message_chars]
         return {
             "has_error": err is not None,

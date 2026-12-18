@@ -83,7 +83,8 @@ def test_missing_usage_is_nan():
 
 def test_error_extractor():
     err = EvalError(message="container died " * 40, traceback="", traceback_ansi="")
-    row = error_extractor(max_message_chars=50)(_sample(error=err), _log())
+    row = error_extractor(include_message=True, max_message_chars=50)(_sample(error=err), _log())
+    assert error_extractor()(_sample(error=err), _log())["error_message"] == ""
     assert row["has_error"] and len(row["error_message"]) == 50 and row["error_retries"] == 0
     assert error_extractor()(_sample(), _log())["has_error"] is False
 

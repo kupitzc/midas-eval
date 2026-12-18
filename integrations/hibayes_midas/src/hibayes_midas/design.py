@@ -139,8 +139,14 @@ def audit_codes(
     """Connectedness from integer codes (e.g. ``model_index`` / ``task_index`` features)."""
     row_codes = np.asarray(row_codes).ravel()
     col_codes = np.asarray(col_codes).ravel()
+    if len(row_codes) == 0:
+        raise ValueError(f"{row_factor} x {col_factor}: no observations to audit")
+    if not (np.issubdtype(row_codes.dtype, np.integer) and np.issubdtype(col_codes.dtype, np.integer)):
+        raise ValueError(f"{row_factor} x {col_factor}: codes must be integers")
     n_rows = n_rows if n_rows is not None else (len(row_levels) if row_levels else int(row_codes.max(initial=-1)) + 1)
     n_cols = n_cols if n_cols is not None else (len(col_levels) if col_levels else int(col_codes.max(initial=-1)) + 1)
+    if row_codes.min() < 0 or col_codes.min() < 0 or row_codes.max() >= n_rows or col_codes.max() >= n_cols:
+        raise ValueError(f"{row_factor} x {col_factor}: codes out of range for {n_rows} x {n_cols} levels")
     row_levels = row_levels or [str(i) for i in range(n_rows)]
     col_levels = col_levels or [str(i) for i in range(n_cols)]
 

@@ -2,12 +2,26 @@
 
     python compare.py HIBAYES_OUT MIDAS_OUT
 
-Agreement criteria are fixed here, before any real-log run:
-  * ability: Spearman rank correlation of posterior means >= 0.9, and the
-    centred posterior means differ by less than 0.25 logits for every model;
-  * censoring: report, per model, how much the joint model's median compute
-    moves relative to the naive median of finished runs (no pass/fail; this is
-    the effect the cross-check exists to show).
+Exits 0 on AGREE, 1 on DISAGREE, 2 if the two sides did not fit the same
+data (so CI can gate on it).
+
+Before comparing estimates it checks that both sides saw the same runs:
+the same set of models (one-to-one), the same number of runs, and the same
+number of limit-censored runs.
+
+Agreement criteria, fixed before any real-log run (descriptive screening,
+not a test of equivalence):
+  * ability: Spearman rank correlation of centred posterior means >= 0.9,
+    and centred posterior means differ by less than 0.25 logits for every
+    model;
+  * convergence: max r-hat <= 1.01 on the compared quantity on both sides
+    (HiBayES ``model_effects``, midas-eval ``theta_centered``). The worst
+    r-hat over all parameters is printed beside it, never hidden.
+Compute levels are reported alongside, with intervals, without pass/fail.
+
+The two sides use different priors (HiBayES plugin defaults versus
+midas-eval defaults), so small differences are expected; the screen is
+whether those differences matter for the conclusions.
 """
 
 from __future__ import annotations
@@ -21,42 +35,100 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 
-def hibayes_abilities(out: Path, tag: str = "crossed") -> pd.DataFrame:
-    path = next((out / "models").glob(f"*_{tag}")) / "inference_data.nc"
-    post = az.from_netcdf(path).posterior["model_effects"]
-    mean = post.mean(("chain", "draw"))
-    centred = mean - mean.mean()
-    return pd.DataFrame({"model": [str(m) for m in post["model"].values], "hibayes_ability": centred.values})
+def _idata(out: Path, tag: str):
+    matches = list((out / "models").glob(f"*_{tag}"))
+    if len(matches) != 1:
+        raise SystemExit(f"expected one HiBayES model tagged {tag!r} in {out}, found {len(matches)}")
+    return az.from_netcdf(matches[0] / "inference_data.nc")
 
 
-def hibayes_compute_levels(out: Path, tag: str = "joint") -> pd.DataFrame:
-    path = next((out / "models").glob(f"*_{tag}")) / "inference_data.nc"
-    post = az.from_netcdf(path).posterior["median_compute"]
-    log_level = np.log(post).mean(("chain", "draw"))
+def _summarise(draws, models, prefix: str, transform=None) -> pd.DataFrame:
+    x = draws if transform is None else transform(draws)
+    x = x - x.mean("model")  # centre within each draw
+    flat = x.stack(s=("chain", "draw")).transpose("model", "s").values
     return pd.DataFrame(
-        {"model": [str(m) for m in post["model"].values], "hibayes_log_compute": (log_level - log_level.mean()).values}
+        {
+            "model": [str(m) for m in models],
+            f"{prefix}": flat.mean(1),
+            f"{prefix}_q05": np.quantile(flat, 0.05, axis=1),
+            f"{prefix}_q95": np.quantile(flat, 0.95, axis=1),
+        }
     )
 
 
-def main() -> None:
+def _one_to_one(a: pd.DataFrame, b: pd.DataFrame, what: str) -> pd.DataFrame:
+    for name, df in (("HiBayES", a), ("midas-eval", b)):
+        if df["model"].duplicated().any():
+            raise SystemExit(f"{what}: duplicate model names on the {name} side")
+    if set(a["model"]) != set(b["model"]):
+        raise SystemExit(
+            f"{what}: model sets differ. HiBayES only: {sorted(set(a['model']) - set(b['model']))}; "
+            f"midas-eval only: {sorted(set(b['model']) - set(a['model']))}"
+        )
+    return a.merge(b, on="model", validate="one_to_one", suffixes=("_hibayes", "_midas"))
+
+
+def _same_data(hb_out: Path, me_out: Path) -> bool:
+    hb = pd.read_parquet(hb_out / "processed_data.parquet") if (hb_out / "processed_data.parquet").exists() else None
+    me = pd.read_csv(me_out / "midas_eval_rows.csv") if (me_out / "midas_eval_rows.csv").exists() else None
+    if hb is None or me is None:
+        print("row check: SKIPPED (row files not found)")
+        return True
+    hb_n, me_n = len(hb), len(me)
+    hb_c = int(hb["hit_limit"].astype(bool).sum()) if "hit_limit" in hb else -1
+    me_c = int(me["is_right_censored"].astype(bool).sum()) if "is_right_censored" in me else -1
+    ok = hb_n == me_n and hb_c == me_c
+    print(f"row check: runs {hb_n} vs {me_n}; limit-censored {hb_c} vs {me_c} -> {'SAME' if ok else 'DIFFERENT'}")
+    return ok
+
+
+def main() -> int:
     hb_out, me_out = Path(sys.argv[1]), Path(sys.argv[2])
-    hb = hibayes_abilities(hb_out)
+    same = _same_data(hb_out, me_out)
+
+    crossed = _idata(hb_out, "crossed")
+    post = crossed.posterior["model_effects"]
+    hb = _summarise(post, post["model"].values, "ability")
     me = pd.read_csv(me_out / "midas_eval_models.csv")
-    me["midas_ability"] = me["ability_mean"] - me["ability_mean"].mean()
-    t = hb.merge(me[["model", "midas_ability"]], on="model")
-    t["diff"] = t["hibayes_ability"] - t["midas_ability"]
-    rho = spearmanr(t["hibayes_ability"], t["midas_ability"]).statistic
+    me_c = me[["model", "ability_mean"]].rename(columns={"ability_mean": "ability"})
+    me_c["ability"] -= me_c["ability"].mean()
+    t = _one_to_one(hb[["model", "ability", "ability_q05", "ability_q95"]], me_c, "ability")
+    t["diff"] = t["ability_hibayes"] - t["ability_midas"]
+    rho = spearmanr(t["ability_hibayes"], t["ability_midas"]).statistic
+    print("\nPer-model ability (centred logits; HiBayES 90% interval shown):")
     print(t.round(3).to_string(index=False))
-    ok = rho >= 0.9 and np.all(np.abs(t["diff"]) < 0.25)
+
+    hb_all = az.summary(crossed, kind="diagnostics")
+    hb_rhat = float(az.summary(crossed, var_names=["model_effects"], kind="diagnostics")["r_hat"].max())
+    diag_path = me_out / "midas_eval_diagnostics.csv"
+    if not diag_path.exists():
+        raise SystemExit("midas_eval_diagnostics.csv missing: rerun run_midas_eval.py")
+    md = pd.read_csv(diag_path).set_index("fit").loc["accuracy"]
+    me_rhat = float(md["compared_max_r_hat"])
+    converged = hb_rhat <= 1.01 and me_rhat <= 1.01
+    print(
+        f"r-hat on compared abilities: HiBayES {hb_rhat:.3f}, midas-eval {me_rhat:.3f}\n"
+        f"worst r-hat, any parameter:  HiBayES {hb_all['r_hat'].max():.3f} ({hb_all['r_hat'].idxmax()}), "
+        f"midas-eval {md['max_r_hat']:.3f} ({md['worst_param']})"
+    )
+
+    ok = rho >= 0.9 and bool(np.all(np.abs(t["diff"]) < 0.25)) and converged
     print(f"Spearman rho = {rho:.3f}; max |diff| = {np.abs(t['diff']).max():.3f} logits -> {'AGREE' if ok else 'DISAGREE'}")
 
     if "compute_level_mean" in me:
-        c = hibayes_compute_levels(hb_out).merge(me[["model", "compute_level_mean"]], on="model")
-        c["midas_log_compute"] = c["compute_level_mean"] - c["compute_level_mean"].mean()
-        c["diff"] = c["hibayes_log_compute"] - c["midas_log_compute"]
+        joint = _idata(hb_out, "joint").posterior["median_compute"]
+        hc = _summarise(joint, joint["model"].values, "log_compute", transform=np.log)
+        mc = me[["model", "compute_level_mean"]].rename(columns={"compute_level_mean": "log_compute"})
+        mc["log_compute"] -= mc["log_compute"].mean()
+        c = _one_to_one(hc, mc, "compute")
+        c["diff"] = c["log_compute_hibayes"] - c["log_compute_midas"]
         print("\nPer-model compute level (centred natural-log units; report only):")
-        print(c.drop(columns="compute_level_mean").round(3).to_string(index=False))
+        print(c.round(3).to_string(index=False))
+
+    if not same:
+        return 2
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
