@@ -1,0 +1,38 @@
+# HiBayES side of the HiBayES x midas-eval cross-check (issue #132).
+# Same logs feed run_midas_eval.py (PyMC, separate env); compare.py lines them up.
+data_loader:
+  paths:
+    files_to_process: [logs]
+  extractors:
+    path: ../../hibayes_midas_plugin.py
+    enabled: [base_extractor, limit_extractor, error_extractor, scaffold_extractor]
+
+data_process:
+  path: ../../hibayes_midas_plugin.py
+  processors:
+    - classify_run_outcome
+    - drop_run_outcomes: {outcomes: [error]}
+    - audit_design_connectedness: {pairs: [[model, task]], on_disconnected: raise}
+    - extract_features: {categorical_features: [model, task]}
+    - extract_observed_feature: {feature_name: score}
+    - extract_censored_compute_features: {compute_column: total_tokens}
+
+model:
+  path: ../../hibayes_midas_plugin.py
+  models:
+    # crossed ability x difficulty: what midas-eval's accuracy model does
+    - name: crossed_irt_binomial
+      config: {tag: crossed, fit: {seed: 0}}
+    # accuracy + right-censored compute, coupled per model
+    - name: joint_accuracy_censored_compute
+      config: {tag: joint, fit: {seed: 0}}
+
+check:
+  path: ../../hibayes_midas_plugin.py
+  checkers: [design_connectedness, r_hat, divergences, ess_bulk]
+
+communicate:
+  path: ../../hibayes_midas_plugin.py
+  communicators:
+    - run_outcome_table
+    - summary_table: {vars: [model_effects, median_compute, ability_compute_corr], best_model: false}

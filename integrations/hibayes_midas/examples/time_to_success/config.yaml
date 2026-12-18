@@ -1,0 +1,57 @@
+# Compute-to-success on agentic Inspect logs, with limit stops right-censored
+# and early wrong stops as a competing give-up outcome.
+# Run from this folder:  python ../make_logs.py logs  &&  hibayes-full --config config.yaml --out out --no-tui
+data_loader:
+  paths:
+    files_to_process: [logs]
+  extractors:
+    path: ../../hibayes_midas_plugin.py
+    enabled:
+      - base_extractor
+      - limit_extractor
+      - error_extractor
+      - scaffold_extractor
+      - metadata_field_extractor: {field_path: task_family, rename_to: task_family}
+
+data_process:
+  path: ../../hibayes_midas_plugin.py
+  processors:
+    - classify_run_outcome
+    - drop_run_outcomes: {outcomes: [error]}
+    - prepare_time_to_event: {time_column: total_tokens, early_failure: competing}
+    - audit_design_connectedness:
+        pairs: [[model, task], [model, scaffold]]
+        on_disconnected: raise
+    - extract_features: {categorical_features: [model, task]}
+    - extract_time_to_event_features
+
+model:
+  path: ../../hibayes_midas_plugin.py
+  models:
+    - name: time_to_success_lognormal
+      config:
+        tag: competing
+        competing: true
+        budgets: [30000, 60000, 100000, 150000]
+        fit: {seed: 0}   # HiBayES defaults: 2000 draws, 1000 warmup, 4 chains
+    - name: time_to_success_lognormal
+      config:
+        tag: censor_early_stops
+        competing: false
+        budgets: [30000, 60000, 100000, 150000]
+        fit: {seed: 0}   # HiBayES defaults: 2000 draws, 1000 warmup, 4 chains
+
+check:
+  path: ../../hibayes_midas_plugin.py
+  checkers:
+    - design_connectedness: {pairs: [[model, task]]}
+    - r_hat
+    - divergences
+    - ess_bulk: {threshold: 200}
+
+communicate:
+  path: ../../hibayes_midas_plugin.py
+  communicators:
+    - run_outcome_table
+    - success_within_budget_table
+    - summary_table: {vars: [alpha, sigma, sigma_model, median_success_time], best_model: false}

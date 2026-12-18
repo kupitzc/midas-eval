@@ -1,0 +1,502 @@
+"""NumPyro models ported from midas-eval: crossed IRT, censored compute, time to success.
+
+All models follow HiBayES conventions: registered with ``@model(story=...)``,
+the main observed site is ``obs``, factor features come from
+``extract_features`` (``{factor}_index`` / ``num_{factor}``), and every
+per-level effect is stored as a ``{factor}_effects`` deterministic so it picks
+up the coords and dims ``extract_features`` already made.
+
+HiBayES treats ``obs`` as the only observable (``prior_features`` sets it to
+``None``). Models here with a second likelihood treat ``obs is None`` as
+"prior mode" and drop their other observations too, so prior predictive
+checks stay prior-only.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import jax.numpy as jnp
+import numpy as np
+import numpyro
+import numpyro.distributions as dist
+from hibayes.model import Model, model
+from hibayes.model.models import check_features
+from hibayes.process import Features
+from jax.scipy.stats import norm
+
+_GL_NODES, _GL_WEIGHTS = np.polynomial.legendre.leggauss(64)
+
+
+# --------------------------------------------------------------------------- helpers
+
+
+def _random_effect(features: Features, factor: str, scale: float, site: str | None = None):
+    """Non-centred zero-mean random effect per level of ``factor``."""
+    site = site or factor
+    n = int(features[f"num_{factor}"])
+    sigma = numpyro.sample(f"sigma_{site}", dist.HalfNormal(scale))
+    z = numpyro.sample(f"z_{site}", dist.Normal(0, 1).expand([n]))
+    return sigma * z
+
+
+def _reference_effect(features: Features, factor: str, scale: float, site: str | None = None):
+    """Fixed effect per level, first level (the ``extract_features`` reference) pinned at 0."""
+    site = site or factor
+    n = int(features[f"num_{factor}"])
+    if n <= 1:
+        return jnp.zeros(max(n, 1))
+    free = numpyro.sample(f"{site}_contrast", dist.Normal(0, scale).expand([n - 1]))
+    return jnp.concatenate([jnp.zeros(1), free])
+
+
+def _index(features: Features, factor: str):
+    return features[f"{factor}_index"]
+
+
+def _log_time_frame(features: Features, prefix: str = "log_time"):
+    center = features.get(f"{prefix}_center", 0.0)
+    scale = features.get(f"{prefix}_scale", 1.0)
+    return center, scale
+
+
+def _censored_lognormal_site(name, loc, scale, value, censored, mask=None):
+    """Right-censored LogNormal observation; plain prior/posterior draw when ``value`` is None."""
+    base = dist.LogNormal(loc, scale)
+    if value is None:
+        d = base
+    else:
+        d = dist.RightCensoredDistribution(base, censored=jnp.asarray(censored, dtype=bool))
+    if mask is not None:
+        d = d.mask(mask)
+    return numpyro.sample(name, d, obs=value)
+
+
+def cumulative_incidence(log_budget, loc_s, sd_s, loc_g=None, sd_g=None):
+    """P(success by budget B). Without a give-up hazard: Phi((log B - loc_s)/sd_s).
+
+    With one (cause-specific, independent latent log-normal times):
+    integral over log-time u <= log B of phi_s(u) * S_g(u), by 64-point
+    Gauss-Legendre on [loc_s - 10 sd_s, log B]. Works on numpy or jax arrays
+    that broadcast together.
+    """
+    if loc_g is None:
+        return norm.cdf((log_budget - loc_s) / sd_s)
+    lo = loc_s - 10.0 * sd_s
+    hi = jnp.maximum(log_budget, lo)
+    half = (hi - lo) / 2.0
+    mid = (hi + lo) / 2.0
+    nodes = jnp.asarray(_GL_NODES)
+    weights = jnp.asarray(_GL_WEIGHTS)
+    u = mid[..., None] + half[..., None] * nodes
+    dens = norm.pdf((u - loc_s[..., None]) / sd_s[..., None]) / sd_s[..., None]
+    surv_g = norm.sf((u - loc_g[..., None]) / sd_g[..., None])
+    return half * jnp.sum(weights * dens * surv_g, axis=-1)
+
+
+def _budget_coords_and_dims(ability_factor: str, budgets: Sequence[float] | None):
+    def coords_and_dims(coords, dims):
+        if budgets:
+            coords["budget"] = [float(b) for b in budgets]
+            dims["p_success_by_budget"] = [ability_factor, "budget"]
+        if ability_factor in coords:
+            dims["median_success_time"] = [ability_factor]
+        return coords, dims
+
+    return coords_and_dims
+
+
+# --------------------------------------------------------------------------- crossed IRT
+
+
+@model(
+    story="""
+    1. Every model (the ability factor) has a latent ability on the log-odds
+       scale, drawn from a normal population centred on zero. Models are
+       exchangeable a priori; how much they differ is learned.
+    2. Every task (the item factor) has a latent difficulty drawn from its own
+       normal population; tasks are exchangeable within the benchmark (or
+       within their task family, if one is given, whose difficulties are drawn
+       first).
+    3. If a condition factor is given (e.g. the agent scaffold), each
+       condition shifts the log-odds of success by the same amount for every
+       model and task, relative to the reference condition. This additive
+       shift is an assumption, not something the data check by default.
+    4. A run succeeds with probability sigmoid(overall + ability - difficulty
+       + condition shift), independently of every other run given these
+       effects. Repeated runs (epochs) of one model on one task are
+       exchangeable.
+    """
+)
+def crossed_irt_binomial(
+    ability_factor: str = "model",
+    item_factor: str = "task",
+    item_group_factor: str | None = None,
+    condition_factor: str | None = None,
+    prior_overall_scale: float = 1.5,
+    prior_ability_scale: float = 1.0,
+    prior_item_scale: float = 1.5,
+    prior_item_group_scale: float = 1.0,
+    prior_condition_scale: float = 1.0,
+) -> Model:
+    """Crossed ability x difficulty model (Rasch-type IRT) for sparse model-by-task tables.
+
+    The core midas-eval accuracy model. Unlike a group binomial it pools
+    information across *both* models and tasks, so a model's estimate borrows
+    from every other model that ran the same tasks; that is what makes sparse
+    coverage usable, and why the design must be connected
+    (``design_connectedness``).
+
+    Features: ``obs`` (0/1 per run, or success counts with ``n_total``),
+    ``{ability_factor}_index``, ``{item_factor}_index``, optional
+    ``{item_group_factor}_index`` and ``{condition_factor}_index``.
+    Stored: ``{ability_factor}_effects`` (ability), ``{item_factor}_effects``
+    (difficulty, higher is harder), ``{condition_factor}_effects``.
+    """
+
+    def model_fn(features: Features) -> None:
+        req = ["obs", f"{ability_factor}_index", f"{item_factor}_index"]
+        req += [f"{f}_index" for f in (item_group_factor, condition_factor) if f]
+        check_features(features, req)
+
+        overall = numpyro.sample("overall", dist.Normal(0, prior_overall_scale))
+        ability = _random_effect(features, ability_factor, prior_ability_scale)
+        numpyro.deterministic(f"{ability_factor}_effects", ability)
+
+        difficulty = _random_effect(features, item_factor, prior_item_scale)
+        if item_group_factor:
+            group = _random_effect(features, item_group_factor, prior_item_group_scale)
+            numpyro.deterministic(f"{item_group_factor}_effects", group)
+            # task difficulty = family difficulty + task deviation (needs nested task ids)
+            fam_of_item = _item_parent(features, item_factor, item_group_factor)
+            difficulty = difficulty + group[fam_of_item]
+        numpyro.deterministic(f"{item_factor}_effects", difficulty)
+
+        eta = overall + ability[_index(features, ability_factor)] - difficulty[
+            _index(features, item_factor)
+        ]
+        if condition_factor:
+            cond = _reference_effect(features, condition_factor, prior_condition_scale)
+            numpyro.deterministic(f"{condition_factor}_effects", cond)
+            eta = eta + cond[_index(features, condition_factor)]
+
+        n_total = features.get("n_total", 1)
+        numpyro.sample("obs", dist.Binomial(total_count=n_total, logits=eta), obs=features["obs"])
+
+    return model_fn
+
+
+def _item_parent(features: Features, item_factor: str, group_factor: str):
+    """Map each item level to its group level; items must nest in exactly one group."""
+    key = f"_{item_factor}_parent_{group_factor}"
+    if key in features:
+        return features[key]
+    items = np.asarray(features[f"{item_factor}_index"])
+    groups = np.asarray(features[f"{group_factor}_index"])
+    n_items = int(features[f"num_{item_factor}"])
+    parent = np.full(n_items, -1, dtype=np.int32)
+    for i, g in zip(items, groups):
+        if parent[i] == -1:
+            parent[i] = g
+        elif parent[i] != g:
+            raise ValueError(
+                f"{item_factor} level {i} appears in more than one {group_factor}; "
+                f"{item_factor} must nest within {group_factor}."
+            )
+    if (parent < 0).any():
+        raise ValueError(f"Some {item_factor} levels have no observations.")
+    return jnp.asarray(parent)
+
+
+# --------------------------------------------------------------------------- censored compute / survival
+
+
+def _aft_model(
+    *,
+    ability_factor: str,
+    item_factor: str | None,
+    budgets: Sequence[float] | None,
+    competing: bool,
+    give_up_factors: Sequence[str],
+    prior_ability_scale: float,
+    prior_item_scale: float,
+    prior_sigma_scale: float,
+    deterministic_prefix: str,
+):
+    def model_fn(features: Features) -> None:
+        req = ["obs", "censored", f"{ability_factor}_index"]
+        if item_factor:
+            req.append(f"{item_factor}_index")
+        check_features(features, req)
+        prior_mode = features["obs"] is None
+        center, scale = _log_time_frame(features)
+
+        # success (or compute) time, standardised log scale
+        alpha = numpyro.sample("alpha", dist.Normal(0, 1))
+        a_eff = _random_effect(features, ability_factor, prior_ability_scale)
+        numpyro.deterministic(f"{ability_factor}_effects", a_eff)
+        mu = alpha + a_eff[_index(features, ability_factor)]
+        if item_factor:
+            t_eff = _random_effect(features, item_factor, prior_item_scale)
+            numpyro.deterministic(f"{item_factor}_effects", t_eff)
+            mu = mu + t_eff[_index(features, item_factor)]
+        sigma = numpyro.sample("sigma", dist.HalfNormal(prior_sigma_scale))
+
+        _censored_lognormal_site(
+            "obs",
+            center + scale * mu,
+            scale * sigma,
+            None if prior_mode else features["obs"],
+            features["censored"],
+        )
+
+        # per-level summaries at an average task (task effect = 0)
+        loc_s = center + scale * (alpha + a_eff)
+        sd_s = scale * sigma * jnp.ones_like(loc_s)
+        numpyro.deterministic(f"median_{deterministic_prefix}", jnp.exp(loc_s))
+
+        loc_g = sd_g = None
+        if competing:
+            if "give_up" not in features:
+                raise ValueError("competing=True needs the 'give_up' feature (prepare_time_to_event with early_failure: competing)")
+            alpha_g = numpyro.sample("alpha_give_up", dist.Normal(0, 1))
+            mu_g = alpha_g
+            g_level = jnp.zeros(int(features[f"num_{ability_factor}"]))
+            for f in give_up_factors:
+                eff = _random_effect(features, f, prior_ability_scale, site=f"give_up_{f}")
+                numpyro.deterministic(f"give_up_{f}_effects", eff)
+                mu_g = mu_g + eff[_index(features, f)]
+                if f == ability_factor:
+                    g_level = eff
+            sigma_g = numpyro.sample("sigma_give_up", dist.HalfNormal(prior_sigma_scale))
+            give_up = features["give_up"]
+            _censored_lognormal_site(
+                "give_up_obs",
+                center + scale * mu_g,
+                scale * sigma_g,
+                None if prior_mode else features["obs"],
+                1 - jnp.asarray(give_up),
+            )
+            loc_g = center + scale * (alpha_g + g_level)
+            sd_g = scale * sigma_g * jnp.ones_like(loc_g)
+
+        if budgets:
+            lb = jnp.log(jnp.asarray(budgets, dtype=jnp.float32))
+            p = cumulative_incidence(
+                lb[None, :],
+                loc_s[:, None],
+                sd_s[:, None],
+                None if loc_g is None else loc_g[:, None],
+                None if sd_g is None else sd_g[:, None],
+            )
+            numpyro.deterministic("p_success_by_budget", p)
+
+    return model_fn
+
+
+@model(
+    story="""
+    1. Each run of a model on a task has a latent time to success (compute,
+       tokens or seconds), log-normally distributed: its log is the model's
+       speed level plus the task's length plus normal noise with one shared
+       spread. Models and tasks are exchangeable within their populations.
+    2. A run that succeeds reveals its success time.
+    3. A run that hits its resource limit without succeeding is
+       right-censored: its success time is only known to exceed the compute
+       it used (at least the limit). Censoring is assumed non-informative
+       given the model and task.
+    4. A run that stops on its own with a wrong answer is, depending on the
+       processor setting, censored at its stop (it might still have
+       succeeded), dropped, or a give-up event of a second, competing
+       log-normal process with its own model levels; the two latent times are
+       independent given the effects.
+    5. The success probability within a budget B is the chance the success
+       time falls below B (and, with give-ups, before the run gives up).
+    """
+)
+def time_to_success_lognormal(
+    ability_factor: str = "model",
+    item_factor: str | None = "task",
+    budgets: list[float] | None = None,
+    competing: bool = False,
+    give_up_factors: list[str] | None = None,
+    prior_ability_scale: float = 1.0,
+    prior_item_scale: float = 1.0,
+    prior_sigma_scale: float = 1.0,
+) -> Model:
+    """Hierarchical log-normal accelerated-failure-time model of compute-to-success.
+
+    Use after ``prepare_time_to_event`` and ``extract_time_to_event_features``.
+    With ``budgets`` it stores ``p_success_by_budget`` [model x budget]: the
+    estimand behind "success rate at budget B" without pretending runs that
+    were cut off had failed. With ``competing: true`` early failures become a
+    give-up hazard and ``p_success_by_budget`` is the cumulative incidence.
+    """
+    fn = _aft_model(
+        ability_factor=ability_factor,
+        item_factor=item_factor,
+        budgets=budgets,
+        competing=competing,
+        give_up_factors=give_up_factors or [ability_factor],
+        prior_ability_scale=prior_ability_scale,
+        prior_item_scale=prior_item_scale,
+        prior_sigma_scale=prior_sigma_scale,
+        deterministic_prefix="success_time",
+    )
+    fn.coords_and_dims = _budget_coords_and_dims(ability_factor, budgets)
+    return fn
+
+
+@model(
+    story="""
+    1. Each run spends a latent amount of compute, log-normally distributed:
+       log compute is the model's level plus the task's level plus normal
+       noise with one shared spread. Models and tasks are exchangeable within
+       their populations.
+    2. A run that finished (in success or failure) reveals the compute it
+       used. A run stopped by its resource limit is right-censored at the
+       limit: it would have used at least that much. Censoring is assumed
+       non-informative given the model and task.
+    """
+)
+def censored_lognormal_compute(
+    ability_factor: str = "model",
+    item_factor: str | None = "task",
+    prior_ability_scale: float = 1.0,
+    prior_item_scale: float = 1.0,
+    prior_sigma_scale: float = 1.0,
+) -> Model:
+    """Compute per attempt with limit stops right-censored (midas-eval's compute submodel).
+
+    Feed it every run with ``censored`` = hit a limit: ``prepare_time_to_event``
+    with ``early_failure: censor`` (cleans times and folds in the limit value),
+    then ``extract_time_to_event_features: {censored_column: hit_limit}``.
+    Stores ``median_compute`` per model at an average task.
+    """
+    fn = _aft_model(
+        ability_factor=ability_factor,
+        item_factor=item_factor,
+        budgets=None,
+        competing=False,
+        give_up_factors=[],
+        prior_ability_scale=prior_ability_scale,
+        prior_item_scale=prior_item_scale,
+        prior_sigma_scale=prior_sigma_scale,
+        deterministic_prefix="compute",
+    )
+
+    def coords_and_dims(coords, dims):
+        if ability_factor in coords:
+            dims["median_compute"] = [ability_factor]
+        return coords, dims
+
+    fn.coords_and_dims = coords_and_dims
+    return fn
+
+
+# --------------------------------------------------------------------------- joint model
+
+
+@model(
+    story="""
+    1. Every model has two latent traits: ability (log-odds of success) and
+       compute level (log compute per run). The pair is drawn from a
+       bivariate normal population whose correlation is learned
+       (LKJ prior), so a model's accuracy data inform its compute level and
+       vice versa.
+    2. Every task has a difficulty (for success) and a length (for compute),
+       each drawn from its own normal population.
+    3. A run succeeds with probability sigmoid(overall + ability - difficulty),
+       independently given the effects.
+    4. A run's compute is log-normal around its model level plus task length.
+       Runs stopped by a resource limit are right-censored at the limit;
+       runs with no compute record are left out of the compute part only.
+    """
+)
+def joint_accuracy_censored_compute(
+    ability_factor: str = "model",
+    item_factor: str = "task",
+    prior_ability_scale: float = 1.0,
+    prior_item_scale: float = 1.5,
+    prior_compute_scale: float = 1.0,
+    prior_sigma_scale: float = 1.0,
+    lkj_concentration: float = 2.0,
+) -> Model:
+    """midas-eval's joint model: accuracy IRT + right-censored compute, coupled per model.
+
+    Features: ``obs`` (0/1), factor indices, and ``compute_obs`` /
+    ``compute_censored`` / ``compute_mask`` /
+    ``compute_log_center`` / ``compute_log_scale`` from
+    ``extract_censored_compute_features``. Stores ``ability_compute_corr``.
+    """
+
+    def model_fn(features: Features) -> None:
+        check_features(
+            features,
+            ["obs", f"{ability_factor}_index", f"{item_factor}_index", "compute_obs", "compute_censored"],
+        )
+        prior_mode = features["obs"] is None
+        m_idx = _index(features, ability_factor)
+        t_idx = _index(features, item_factor)
+        n_m = int(features[f"num_{ability_factor}"])
+
+        scales = numpyro.sample(
+            "trait_scales",
+            dist.HalfNormal(jnp.array([prior_ability_scale, prior_compute_scale])),
+        )
+        L = numpyro.sample("trait_corr_chol", dist.LKJCholesky(2, concentration=lkj_concentration))
+        z = numpyro.sample("z_traits", dist.Normal(0, 1).expand([n_m, 2]))
+        traits = z @ (scales[:, None] * L).T
+        ability, compute_level = traits[:, 0], traits[:, 1]
+        numpyro.deterministic(f"{ability_factor}_effects", ability)
+        numpyro.deterministic(f"{ability_factor}_compute_effects", compute_level)
+        numpyro.deterministic("ability_compute_corr", (L @ L.T)[0, 1])
+
+        overall = numpyro.sample("overall", dist.Normal(0, 1.5))
+        difficulty = _random_effect(features, item_factor, prior_item_scale)
+        numpyro.deterministic(f"{item_factor}_effects", difficulty)
+        numpyro.sample(
+            "obs",
+            dist.Binomial(
+                total_count=features.get("n_total", 1),
+                logits=overall + ability[m_idx] - difficulty[t_idx],
+            ),
+            obs=features["obs"],
+        )
+
+        center, scale = _log_time_frame(features, "compute_log")
+        alpha_c = numpyro.sample("alpha_compute", dist.Normal(0, 1))
+        length = _random_effect(features, item_factor, prior_item_scale, site=f"{item_factor}_length")
+        numpyro.deterministic(f"{item_factor}_length_effects", length)
+        sigma_c = numpyro.sample("sigma_compute", dist.HalfNormal(prior_sigma_scale))
+        mu_c = alpha_c + compute_level[m_idx] + length[t_idx]
+        _censored_lognormal_site(
+            "compute_obs",
+            center + scale * mu_c,
+            scale * sigma_c,
+            None if prior_mode else features["compute_obs"],
+            features["compute_censored"],
+            mask=features.get("compute_mask"),
+        )
+        numpyro.deterministic("median_compute", jnp.exp(center + scale * (alpha_c + compute_level)))
+
+    def coords_and_dims(coords, dims):
+        if ability_factor in coords:
+            dims[f"{ability_factor}_compute_effects"] = [ability_factor]
+            dims["median_compute"] = [ability_factor]
+        if item_factor in coords:
+            dims[f"{item_factor}_length_effects"] = [item_factor]
+        return coords, dims
+
+    model_fn.coords_and_dims = coords_and_dims
+    return model_fn
+
+
+__all__ = [
+    "censored_lognormal_compute",
+    "crossed_irt_binomial",
+    "cumulative_incidence",
+    "joint_accuracy_censored_compute",
+    "time_to_success_lognormal",
+]
+

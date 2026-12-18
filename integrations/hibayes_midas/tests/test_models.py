@@ -1,0 +1,129 @@
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from jax.scipy.stats import norm
+from numpyro import handlers
+from numpyro.infer import Predictive
+from scipy import stats
+
+from hibayes_midas.models import (
+    censored_lognormal_compute,
+    crossed_irt_binomial,
+    cumulative_incidence,
+    joint_accuracy_censored_compute,
+    time_to_success_lognormal,
+)
+
+RNG = jax.random.PRNGKey(0)
+
+
+def _base(n=40, n_model=4, n_task=10, seed=0):
+    r = np.random.default_rng(seed)
+    return {
+        "model_index": jnp.asarray(r.integers(0, n_model, n)),
+        "task_index": jnp.asarray(r.integers(0, n_task, n)),
+        "num_model": n_model,
+        "num_task": n_task,
+    }
+
+
+def _prior(model, feats, sites):
+    draws = Predictive(model, num_samples=7)(RNG, feats)
+    for s in sites:
+        assert s in draws, s
+    return draws
+
+
+def test_crossed_irt_prior_shapes_with_condition_and_family():
+    f = _base()
+    f["scaffold_index"] = jnp.asarray(np.arange(40) % 3)
+    f["num_scaffold"] = 3
+    task = np.asarray(f["task_index"])
+    f["task_family_index"] = jnp.asarray(task % 2)  # nested: family = task parity
+    f["num_task_family"] = 2
+    f["obs"] = None
+    m = crossed_irt_binomial(item_group_factor="task_family", condition_factor="scaffold")
+    d = _prior(m, f, ["obs", "model_effects", "task_effects", "scaffold_effects", "task_family_effects"])
+    assert d["scaffold_effects"].shape == (7, 3)
+    assert np.all(np.asarray(d["scaffold_effects"][:, 0]) == 0)  # reference level pinned
+
+
+def test_crossed_irt_rejects_non_nested_family():
+    f = _base(n=4, n_task=2)
+    f["task_index"] = jnp.asarray([0, 0, 1, 1])
+    f["task_family_index"] = jnp.asarray([0, 1, 1, 1])  # task 0 in two families
+    f["num_task_family"] = 2
+    f["obs"] = jnp.ones(4)
+    with pytest.raises(ValueError, match="nest"):
+        handlers.seed(crossed_irt_binomial(item_group_factor="task_family"), 0)(f)
+
+
+def _tte(n=40, competing=False):
+    f = _base(n)
+    r = np.random.default_rng(1)
+    f["obs"] = jnp.asarray(r.lognormal(10, 1, n).astype(np.float32))
+    f["censored"] = jnp.asarray((r.random(n) < 0.3).astype(np.int32))
+    if competing:
+        f["give_up"] = jnp.asarray(((r.random(n) < 0.2) & (np.asarray(f["censored"]) == 1)).astype(np.int32))
+    f["log_time_center"], f["log_time_scale"] = 10.0, 1.0
+    return f
+
+
+def test_time_to_success_prior_and_budget_dims():
+    f = _tte(competing=True)
+    m = time_to_success_lognormal(competing=True, budgets=[1e4, 5e4])
+    d = _prior(m, {**f, "obs": None}, ["obs", "give_up_obs", "p_success_by_budget", "median_success_time"])
+    assert d["p_success_by_budget"].shape == (7, 4, 2)
+    coords, dims = m.coords_and_dims({"model": list("abcd")}, {})
+    assert dims["p_success_by_budget"] == ["model", "budget"] and coords["budget"] == [1e4, 5e4]
+
+
+def test_competing_requires_give_up_feature():
+    with pytest.raises(ValueError, match="give_up"):
+        handlers.seed(time_to_success_lognormal(competing=True), 0)(_tte())
+
+
+def test_censored_likelihood_is_exact():
+    """obs log-likelihood = log pdf for events + log survival for censored rows."""
+    f = _tte()
+    m = censored_lognormal_compute()
+    params = {"alpha": 0.3, "sigma": 0.7, "sigma_model": 0.5, "z_model": jnp.array([0.1, -0.2, 0.4, 0.0]),
+              "sigma_task": 0.4, "z_task": jnp.linspace(-1, 1, 10)}
+    tr = handlers.trace(handlers.substitute(handlers.seed(m, 0), params)).get_trace(f)
+    got = float(tr["obs"]["fn"].log_prob(tr["obs"]["value"]).sum())
+
+    mu = 0.3 + 0.5 * params["z_model"][f["model_index"]] + 0.4 * params["z_task"][f["task_index"]]
+    loc, sd = 10.0 + mu, 0.7
+    y = np.log(np.asarray(f["obs"]))
+    cens = np.asarray(f["censored"]).astype(bool)
+    want = np.where(cens, stats.norm.logsf(y, loc, sd), stats.norm.logpdf(y, loc, sd) - y).sum()
+    assert got == pytest.approx(float(want), rel=1e-4)
+
+
+def test_joint_model_prior_mode_and_mask():
+    f = _base()
+    r = np.random.default_rng(2)
+    f.update(
+        obs=None,
+        compute_obs=jnp.asarray(r.lognormal(9, 1, 40).astype(np.float32)),
+        compute_censored=jnp.zeros(40, dtype=jnp.int32),
+        compute_mask=jnp.asarray(r.random(40) > 0.2),
+        compute_log_center=9.0,
+        compute_log_scale=1.0,
+    )
+    d = _prior(joint_accuracy_censored_compute(), f, ["obs", "compute_obs", "ability_compute_corr"])
+    assert np.all(np.abs(np.asarray(d["ability_compute_corr"])) <= 1)
+
+
+def test_cumulative_incidence_net_and_competing():
+    lb, ls, ss = jnp.log(5e4), jnp.array([10.5]), jnp.array([0.8])
+    assert float(cumulative_incidence(lb, ls, ss)[0]) == pytest.approx(float(norm.cdf((lb - 10.5) / 0.8)))
+    lg, sg = jnp.array([11.0]), jnp.array([0.5])
+    r = np.random.default_rng(0)
+    ts = r.normal(10.5, 0.8, 400_000)
+    tg = r.normal(11.0, 0.5, 400_000)
+    mc = np.mean((ts <= float(lb)) & (ts < tg))
+    assert float(cumulative_incidence(lb[None], ls, ss, lg, sg)[0]) == pytest.approx(mc, abs=3e-3)
+    # budget far below support -> ~0
+    assert float(cumulative_incidence(jnp.log(1.0)[None], ls, ss, lg, sg)[0]) < 1e-6

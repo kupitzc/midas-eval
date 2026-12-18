@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling>=1.0.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hibayes-midas"
+version = "0.1.0"
+description = "MIDAS-Eval methods as HiBayES plugins: limit censoring, design connectedness, crossed IRT and survival models"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Colin N. Kupitz" }]
+dependencies = ["hibayes>=1.0.4", "scipy>=1.11"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0.0", "ruff>=0.6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hibayes_midas"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+markers = ["slow: tests that fit models; skipped unless pytest is run with --runslow"]
+
+[tool.ruff]
+line-length = 100

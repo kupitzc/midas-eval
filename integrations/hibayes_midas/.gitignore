@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.egg-info/
+examples/**/logs/
+examples/**/logs_json/
+examples/**/out/
+examples/**/out_midas/
+examples/**/run.log
+examples/**/hb_exit.txt
