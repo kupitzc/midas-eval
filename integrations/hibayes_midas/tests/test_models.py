@@ -158,3 +158,24 @@ def test_cumulative_incidence_bounded_and_monotone(sd_g):
         mc = np.mean((ts <= b) & (ts < tg))
         got = float(cumulative_incidence(jnp.array(b), loc, sd_s, jnp.array(11.0), jnp.array(sd_g)))
         assert got == pytest.approx(mc, abs=4e-3)
+
+
+def test_cumulative_incidence_fuzz_monotone_and_accurate():
+    """Random location/spread pairs, including very narrow success times."""
+    from scipy import integrate
+
+    r = np.random.default_rng(0)
+    for _ in range(150):
+        ls, lg = r.normal(11, 1.5, 2)
+        ss, sg = np.exp(r.uniform(np.log(0.005), np.log(3), 2))
+        b = jnp.linspace(min(ls, lg) - 6, max(ls, lg) + 6, 200)
+        p = np.asarray(cumulative_incidence(b, jnp.array(ls), jnp.array(ss), jnp.array(lg), jnp.array(sg)))
+        assert np.diff(p).min() >= -1e-5
+        budget = float(r.uniform(min(ls, lg) - 2, max(ls, lg) + 2))
+        pts = [x for x in sorted({ls, lg, ls - 3 * ss, ls + 3 * ss, lg - 3 * sg, lg + 3 * sg}) if x < budget]
+        exact = integrate.quad(
+            lambda u, ls=ls, ss=ss, lg=lg, sg=sg: stats.norm.pdf(u, ls, ss) * stats.norm.sf(u, lg, sg),
+            ls - 12 * ss, budget, points=pts or None, limit=500,
+        )[0]
+        got = float(cumulative_incidence(jnp.array(budget), jnp.array(ls), jnp.array(ss), jnp.array(lg), jnp.array(sg)))
+        assert got == pytest.approx(exact, abs=1e-4)

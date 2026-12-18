@@ -112,6 +112,7 @@ def _censored_lognormal_site(name, loc, scale, value, censored, mask=None):
 
 
 _GIVE_UP_BREAKS = jnp.asarray([-8.0, -4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 8.0])
+_SUCCESS_BREAKS = jnp.asarray([-6.0, -4.0, -2.5, -1.25, 0.0, 1.25, 2.5, 4.0, 6.0])
 
 
 def cumulative_incidence(log_budget, loc_s, sd_s, loc_g=None, sd_g=None):
@@ -121,11 +122,13 @@ def cumulative_incidence(log_budget, loc_s, sd_s, loc_g=None, sd_g=None):
     integral, in the standardised success scale z = (u - loc_s)/sd_s, of
     phi(z) * S_g(loc_s + sd_s z) for z up to z_B = (log B - loc_s)/sd_s.
 
-    The give-up survival S_g can drop sharply when sd_g is small, so the
-    range [-10, z_B] is split at the points where the give-up time is
-    loc_g + k sd_g (k = 0, +-1, +-2, +-4, +-8), and each piece gets 24-point
-    Gauss-Legendre. The result is clipped to [0, Phi(z_B)], its theoretical
-    range. Works on numpy or jax arrays that broadcast together.
+    The range is [-10, min(z_B, 10)] (phi is negligible outside it). It is
+    split at fixed points of the success scale (z = 0, +-1.25, +-2.5, +-4,
+    +-6) and at the points where the give-up time is loc_g + k sd_g
+    (k = 0, +-1, +-2, +-4, +-8), since S_g can drop sharply when sd_g is
+    small. Each piece gets 24-point Gauss-Legendre. The result is clipped to
+    [0, Phi(z_B)], its theoretical range. Works on numpy or jax arrays that
+    broadcast together.
     """
     z_b = (log_budget - loc_s) / sd_s
     if loc_g is None:
@@ -134,8 +137,9 @@ def cumulative_incidence(log_budget, loc_s, sd_s, loc_g=None, sd_g=None):
         jnp.asarray(loc_s), jnp.asarray(sd_s), jnp.asarray(loc_g), jnp.asarray(sd_g), jnp.asarray(z_b)
     )
     lo = jnp.full_like(z_b, -10.0)
-    hi = jnp.maximum(z_b, lo)
-    breaks = (loc_g[..., None] + sd_g[..., None] * _GIVE_UP_BREAKS - loc_s[..., None]) / sd_s[..., None]
+    hi = jnp.clip(z_b, -10.0, 10.0)
+    g_breaks = (loc_g[..., None] + sd_g[..., None] * _GIVE_UP_BREAKS - loc_s[..., None]) / sd_s[..., None]
+    breaks = jnp.concatenate([g_breaks, jnp.broadcast_to(_SUCCESS_BREAKS, g_breaks.shape)], axis=-1)
     edges = jnp.sort(
         jnp.concatenate([lo[..., None], jnp.clip(breaks, lo[..., None], hi[..., None]), hi[..., None]], axis=-1),
         axis=-1,

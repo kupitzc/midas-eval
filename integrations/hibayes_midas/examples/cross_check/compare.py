@@ -5,9 +5,9 @@
 Exits 0 on AGREE, 1 on DISAGREE, 2 if the two sides did not fit the same
 data (so CI can gate on it).
 
-Before comparing estimates it checks that both sides saw the same runs:
-the same set of models (one-to-one), the same number of runs, and the same
-number of limit-censored runs.
+Before comparing estimates it checks, run by run (model, scaffold, task,
+epoch), that both sides saw the same runs with the same scores, censor flags
+and token counts, and that the model sets match one to one.
 
 Agreement criteria, fixed before any real-log run (descriptive screening,
 not a test of equivalence):
@@ -69,16 +69,53 @@ def _one_to_one(a: pd.DataFrame, b: pd.DataFrame, what: str) -> pd.DataFrame:
 
 
 def _same_data(hb_out: Path, me_out: Path) -> bool:
-    hb = pd.read_parquet(hb_out / "processed_data.parquet") if (hb_out / "processed_data.parquet").exists() else None
-    me = pd.read_csv(me_out / "midas_eval_rows.csv") if (me_out / "midas_eval_rows.csv").exists() else None
-    if hb is None or me is None:
-        print("row check: SKIPPED (row files not found)")
-        return True
-    hb_n, me_n = len(hb), len(me)
-    hb_c = int(hb["hit_limit"].astype(bool).sum()) if "hit_limit" in hb else -1
-    me_c = int(me["is_right_censored"].astype(bool).sum()) if "is_right_censored" in me else -1
-    ok = hb_n == me_n and hb_c == me_c
-    print(f"row check: runs {hb_n} vs {me_n}; limit-censored {hb_c} vs {me_c} -> {'SAME' if ok else 'DIFFERENT'}")
+    """Row-by-row: same runs (model, scaffold, task, epoch), scores, censor flags and tokens."""
+    hb_path, me_path = hb_out / "processed_data.parquet", me_out / "midas_eval_rows.csv"
+    if not (hb_path.exists() and me_path.exists()):
+        raise SystemExit(f"row files missing: {hb_path} / {me_path}")
+    hb = pd.read_parquet(hb_path)
+    me = pd.read_csv(me_path)
+    keys = ["model", "scaffold", "task", "epoch"]
+    h = pd.DataFrame(
+        {
+            "model": hb["model"].astype(str).str.split("/").str[-1],
+            "scaffold": hb["scaffold"].astype(str),
+            "task": hb["task"].astype(str),
+            "epoch": hb["epoch"].astype(int),
+            "success": (hb["score"].astype(float) >= 0.5).astype(int),
+            "censored": hb["hit_limit"].astype(bool),
+            "tokens": hb["total_tokens"].astype(float),
+        }
+    )
+    m = pd.DataFrame(
+        {
+            "model": me["model"].astype(str).str.split("/").str[-1],
+            "scaffold": me["scaffold"].astype(str),
+            "task": me["task_id"].astype(str),
+            "epoch": me["run_id"].astype(str).str.extract(r"__e(\d+)$")[0].astype(int),
+            "success": me["score_binarized"].astype(int),
+            "censored": me["is_right_censored"].astype(bool),
+            "tokens": me["tokens_count"].astype(float),
+        }
+    )
+    for name, df in (("HiBayES", h), ("midas-eval", m)):
+        if df.duplicated(keys).any():
+            raise SystemExit(f"duplicate run keys on the {name} side")
+    j = h.merge(m, on=keys, how="outer", suffixes=("_hb", "_me"), indicator=True)
+    only = j["_merge"] != "both"
+    both = j.loc[~only]
+    diffs = {
+        "runs on one side only": int(only.sum()),
+        "score differs": int((both["success_hb"] != both["success_me"]).sum()),
+        "censor flag differs": int((both["censored_hb"] != both["censored_me"]).sum()),
+        "tokens differ": int((~np.isclose(both["tokens_hb"], both["tokens_me"], rtol=1e-6)).sum()),
+    }
+    ok = not any(diffs.values())
+    print(
+        f"row check: {len(h)} vs {len(m)} runs, {int(h['censored'].sum())} vs {int(m['censored'].sum())} censored; "
+        + ", ".join(f"{k}: {v}" for k, v in diffs.items())
+        + f" -> {'SAME' if ok else 'DIFFERENT'}"
+    )
     return ok
 
 

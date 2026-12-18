@@ -24,7 +24,7 @@ python compare.py out out_midas
 
 ## What `compare.py` checks
 
-Before comparing any estimate, it checks that both sides fit the same data: the same models (one to one), the same number of runs, and the same number of limit-censored runs. Both sides censor only runs with a recorded Inspect limit stop. midas-eval's near-limit heuristic for older logs is turned off (`censor_fraction=None`).
+Before comparing any estimate, it checks that both sides fit the same data, run by run (model, scaffold, task, epoch): the same runs, scores, censor flags and token counts, and the same models one to one. Both sides censor only runs with a recorded Inspect limit stop. midas-eval's near-limit heuristic for older logs is turned off (`censor_fraction=None`).
 
 Agreement criteria are fixed in `compare.py` before any real-log run:
 
@@ -43,12 +43,13 @@ Setup: 6 models × 30 tasks, 2 scaffolds, 2 epochs. 474 runs after dropping erro
 | Quantity | HiBayES + plugin (NumPyro) | midas-eval (PyMC + nutpie, `long` tier) | Result |
 |---|---|---|---|
 | Per-model ability, centred (crossed IRT) | `crossed_irt_binomial` | `agent_midas`, accuracy only | ρ = 1.000, max \|diff\| = 0.018 logits: **AGREE** |
-| Per-model compute level, centred log (joint, censored) | `joint_accuracy_censored_compute` | `agent_midas`, joint | max \|diff\| = 0.002 (report only) |
+| Per-model compute level, centred log (joint, censored) | `joint_accuracy_censored_compute` | `agent_midas`, joint | max \|diff\| = 0.003 (report only) |
 
 Diagnostics, reported as they are:
 
 * **HiBayES crossed fit:** every check passed.
-* **HiBayES joint fit:** r-hat, ESS and connectedness passed. NumPyro reported 1 divergence in 8,000 draws, and the divergence checker flags it. We haven't diagnosed its cause.
+* **HiBayES joint fit:** at HiBayES's default `target_accept` (0.95) it had 6 divergences in 8,000 draws, and the divergence checker flagged them. At `target_accept: 0.99` (set in `config_hibayes.yaml`) it has none, and every check passes. The estimates were essentially unchanged.
+* **Row check:** all 474 runs match one to one on model, scaffold, task and epoch, with the same score, censor flag and token count.
 * **midas-eval accuracy fit:** the compared abilities converged (r-hat 1.010, at the threshold), but the between-model spread `sigma_theta` mixed poorly (r-hat 1.058, bulk ESS 45). With only 6 models that's a weakly identified scale. It doesn't move the abilities, but it is a midas-eval issue to fix, not a reason to trust the screen more.
 
 Only 4 runs hit a limit in this synthetic set, so this run shows that the two packages agree, not what censoring changes. The censoring contrast needs a real log set with frequent limit stops (agentic tasks with tight token or time limits), still to be agreed with the HiBayES maintainers. The censor-versus-competing-risk contrast on synthetic data is in `../time_to_success/`.

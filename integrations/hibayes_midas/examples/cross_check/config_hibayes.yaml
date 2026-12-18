@@ -25,7 +25,7 @@ model:
       config: {tag: crossed, fit: {seed: 0}}
     # accuracy + right-censored compute, coupled per model
     - name: joint_accuracy_censored_compute
-      config: {tag: joint, fit: {seed: 0}}
+      config: {tag: joint, fit: {seed: 0, target_accept: 0.99}}
 
 check:
   path: ../../hibayes_midas_plugin.py
