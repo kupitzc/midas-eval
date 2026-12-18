@@ -256,6 +256,21 @@ def _parse_inspect_log_objects(
     return rows
 
 
+def _read_eval_with_inspect(log_path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Read a ``.eval`` archive through ``inspect_ai`` (handles zstd entries)."""
+    try:
+        from inspect_ai.log import read_eval_log
+    except ImportError as exc:
+        raise ValueError(
+            f"{log_path.name} uses a ZIP compression method this Python cannot read "
+            "(zstd, written by recent Inspect versions). Install `inspect-ai`, use "
+            "Python >= 3.14, or convert the log first: `inspect log convert --to json`."
+        ) from exc
+    raw = read_eval_log(str(log_path)).model_dump(mode="json", exclude_none=True)
+    samples = list(raw.pop("samples", None) or [])
+    return raw, samples
+
+
 def load_inspect_log(
     path: str | Path,
     *,
@@ -271,15 +286,20 @@ def load_inspect_log(
         raise FileNotFoundError(f"Inspect log not found: {log_path}")
 
     if zipfile.is_zipfile(log_path):
-        with zipfile.ZipFile(log_path, "r") as zf:
-            names = zf.namelist()
-            if "header.json" not in names:
-                raise ValueError(f"ZIP archive {log_path.name} is missing Inspect `header.json`.")
-            header = json.loads(zf.read("header.json").decode("utf-8"))
-            sample_members = sorted(
-                n for n in names if n.startswith("samples/") and n.endswith(".json")
-            )
-            samples = [json.loads(zf.read(m).decode("utf-8")) for m in sample_members]
+        try:
+            with zipfile.ZipFile(log_path, "r") as zf:
+                names = zf.namelist()
+                if "header.json" not in names:
+                    raise ValueError(f"ZIP archive {log_path.name} is missing Inspect `header.json`.")
+                header = json.loads(zf.read("header.json").decode("utf-8"))
+                sample_members = sorted(
+                    n for n in names if n.startswith("samples/") and n.endswith(".json")
+                )
+                samples = [json.loads(zf.read(m).decode("utf-8")) for m in sample_members]
+        except NotImplementedError:
+            # Recent Inspect versions write zstd-compressed entries, which the
+            # standard-library zipfile only reads from Python 3.14.
+            header, samples = _read_eval_with_inspect(log_path)
     else:
         raw = json.loads(log_path.read_text(encoding="utf-8"))
         header = {k: v for k, v in raw.items() if k != "samples"}

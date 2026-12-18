@@ -1,0 +1,33 @@
+import numpy as np
+import pytest
+
+from midas_eval.judge_agreement import judge_agreement
+
+
+def test_kappa_paradox_pabak_stays_high():
+    a = np.ones(100)
+    b = np.r_[np.ones(95), np.zeros(5)]
+    res = judge_agreement(a, b)
+    assert res.observed_agreement == pytest.approx(0.95)
+    assert res.cohen_kappa == pytest.approx(0.0, abs=1e-12)
+    assert res.pabak == pytest.approx(0.90)
+    assert res.pabak_lower < 0.90 < res.pabak_upper
+    assert res.prevalence_index == pytest.approx(0.95)
+    assert res.bias_index == pytest.approx(0.05)
+
+
+def test_interval_is_exact_beta_binomial():
+    from scipy import stats
+
+    a = np.r_[np.ones(30), np.zeros(20)]
+    b = np.r_[np.ones(25), np.zeros(25)]
+    res = judge_agreement(a, b, prior=(1, 1), interval=0.9)
+    lo, hi = stats.beta.ppf([0.05, 0.95], 1 + res.n_agree, 1 + res.n - res.n_agree)
+    assert res.n_agree == 45
+    assert res.pabak_lower == pytest.approx(2 * lo - 1)
+    assert res.pabak_upper == pytest.approx(2 * hi - 1)
+
+
+def test_validation():
+    with pytest.raises(ValueError):
+        judge_agreement(np.array([0, 2]), np.array([0, 1]))
