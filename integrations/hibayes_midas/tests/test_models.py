@@ -179,3 +179,21 @@ def test_cumulative_incidence_fuzz_monotone_and_accurate():
         )[0]
         got = float(cumulative_incidence(jnp.array(budget), jnp.array(ls), jnp.array(ss), jnp.array(lg), jnp.array(sg)))
         assert got == pytest.approx(exact, abs=1e-4)
+
+
+def test_give_up_task_effects_enter_the_budget_probability():
+    """With give_up_factors [model, task], p_success_by_budget uses the mean task give-up effect."""
+    f = _tte(competing=True)
+    m = time_to_success_lognormal(budgets=[3e4], competing=True, give_up_factors=["model", "task"])
+    base = {"alpha": 0.0, "sigma": 0.5, "sigma_model": 0.5, "z_model": jnp.zeros(4),
+            "sigma_task": 0.5, "z_task": jnp.zeros(10), "alpha_give_up": 0.0, "sigma_give_up": 0.5,
+            "sigma_give_up_model": 0.5, "z_give_up_model": jnp.zeros(4), "sigma_give_up_task": 1.0}
+
+    def p(z_task_g):
+        params = {**base, "z_give_up_task": z_task_g}
+        tr = handlers.trace(handlers.substitute(handlers.seed(m, 0), params)).get_trace(f)
+        return np.asarray(tr["p_success_by_budget"]["value"])[:, 0]
+
+    zero = p(jnp.zeros(10))
+    early = p(jnp.full(10, -2.0))  # every task gives up much earlier on average
+    assert np.all(early < zero - 0.05)

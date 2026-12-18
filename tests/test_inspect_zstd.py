@@ -35,3 +35,18 @@ def test_censor_fraction_none_only_counts_recorded_limits():
     strict = load_inspect_log(FIX / "inspect_zstd_small.json", censor_fraction=None)
     assert strict["is_right_censored"].sum() <= default["is_right_censored"].sum()
     assert np.all(strict["is_right_censored"] <= default["is_right_censored"])
+
+
+def test_time_limit_does_not_become_a_token_cap(tmp_path):
+    """A run stopped by a time limit is censored at the tokens it used, not the token limit."""
+    import json
+
+    log = json.loads((FIX / "inspect_zstd_small.json").read_text(encoding="utf-8"))
+    log["samples"][1]["limit"] = {"type": "time", "limit": 600}
+    log["samples"][2]["limit"] = {"type": "token", "limit": 150000}
+    path = tmp_path / "limits.json"
+    path.write_text(json.dumps(log), encoding="utf-8")
+    rows = load_inspect_log(path, censor_fraction=None).reset_index(drop=True)
+    assert list(rows["is_right_censored"]) == [False, True, True, False]
+    assert rows.loc[1, "compute_cap"] == rows.loc[1, "tokens_count"]
+    assert rows.loc[2, "compute_cap"] == 150000.0

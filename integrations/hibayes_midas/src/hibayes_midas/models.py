@@ -13,8 +13,11 @@ checks stay prior-only. For the same reason HiBayES saves only ``obs`` in
 ``observed_data``; the second site's values stay in the features.
 
 Per-model summaries (``median_*``, ``p_success_by_budget``) are at the
-average of the tasks in the data. Task effects are zero-mean in their
-population, not in the sample, so this differs from "a task with effect 0".
+average of the tasks in the data: every non-model effect (task, and any extra
+give-up factor) enters at its mean fitted value. Task effects are zero-mean
+in their population, not in the sample, so this differs from "a task with
+effect 0". It is also the probability at the average task, not the average
+of per-task probabilities; the two differ when tasks vary a lot.
 """
 
 from __future__ import annotations
@@ -327,13 +330,15 @@ def _aft_model(
                 raise ValueError("competing=True needs the 'give_up' feature (prepare_time_to_event with early_failure: competing)")
             alpha_g = numpyro.sample("alpha_give_up", dist.Normal(0, 1))
             mu_g = alpha_g
+            # Per-model give-up level at the same reference as the success side:
+            # the model's own effect plus the mean fitted effect of every other
+            # give-up factor (e.g. the average task in the data).
             g_level = jnp.zeros(int(features[f"num_{ability_factor}"]))
             for f in give_up_factors:
                 eff = _random_effect(features, f, prior_ability_scale, site=f"give_up_{f}")
                 numpyro.deterministic(f"give_up_{f}_effects", eff)
                 mu_g = mu_g + eff[_index(features, f)]
-                if f == ability_factor:
-                    g_level = eff
+                g_level = g_level + (eff if f == ability_factor else jnp.mean(eff))
             sigma_g = numpyro.sample("sigma_give_up", dist.HalfNormal(prior_sigma_scale))
             give_up = features["give_up"]
             _censored_lognormal_site(

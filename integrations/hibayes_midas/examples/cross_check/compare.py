@@ -6,8 +6,9 @@ Exits 0 on AGREE, 1 on DISAGREE, 2 if the two sides did not fit the same
 data (so CI can gate on it).
 
 Before comparing estimates it checks, run by run (model, scaffold, task,
-epoch), that both sides saw the same runs with the same scores, censor flags
-and token counts, and that the model sets match one to one.
+epoch), that both sides saw the same runs with the same raw scores, censor
+flags, token counts and censoring points, and that the model sets match one
+to one.
 
 Agreement criteria, fixed before any real-log run (descriptive screening,
 not a test of equivalence):
@@ -82,9 +83,16 @@ def _same_data(hb_out: Path, me_out: Path) -> bool:
             "scaffold": hb["scaffold"].astype(str),
             "task": hb["task"].astype(str),
             "epoch": hb["epoch"].astype(int),
-            "success": (hb["score"].astype(float) >= 0.5).astype(int),
+            # raw score: both models here take binary outcomes, so 0.75 is a mismatch, not a 1
+            "success": hb["score"].astype(float),
             "censored": hb["hit_limit"].astype(bool),
             "tokens": hb["total_tokens"].astype(float),
+            # where the compute likelihood is censored (same rule as extract_censored_compute_features)
+            "cap": np.where(
+                hb["hit_limit"].astype(bool) & (hb["limit_type"].astype(str) == "token"),
+                np.fmax(hb["total_tokens"].astype(float).fillna(0), hb["limit_value"].astype(float)),
+                np.where(hb["hit_limit"].astype(bool), hb["total_tokens"].astype(float), np.nan),
+            ),
         }
     )
     m = pd.DataFrame(
@@ -93,9 +101,10 @@ def _same_data(hb_out: Path, me_out: Path) -> bool:
             "scaffold": me["scaffold"].astype(str),
             "task": me["task_id"].astype(str),
             "epoch": me["run_id"].astype(str).str.extract(r"__e(\d+)$")[0].astype(int),
-            "success": me["score_binarized"].astype(int),
+            "success": me["score_binarized"].astype(float),
             "censored": me["is_right_censored"].astype(bool),
             "tokens": me["tokens_count"].astype(float),
+            "cap": np.where(me["is_right_censored"].astype(bool), me["compute_cap"].astype(float), np.nan),
         }
     )
     for name, df in (("HiBayES", h), ("midas-eval", m)):
@@ -109,6 +118,9 @@ def _same_data(hb_out: Path, me_out: Path) -> bool:
         "score differs": int((both["success_hb"] != both["success_me"]).sum()),
         "censor flag differs": int((both["censored_hb"] != both["censored_me"]).sum()),
         "tokens differ": int((~np.isclose(both["tokens_hb"], both["tokens_me"], rtol=1e-6)).sum()),
+        "censoring point differs": int(
+            (~np.isclose(both["cap_hb"], both["cap_me"], rtol=1e-6, equal_nan=True)).sum()
+        ),
     }
     ok = not any(diffs.values())
     print(

@@ -113,7 +113,7 @@ def _extract_limit_censoring(
     elapsed_sec: float,
     tokens_val: float,
     censor_fraction: float | None = 0.98,
-) -> tuple[bool, float, float]:
+) -> tuple[bool, float, float, str]:
     """Detect whether an Inspect sample hit a resource limit (right-censored compute).
 
     An explicit ``sample.limit`` always counts. ``censor_fraction`` also
@@ -121,7 +121,10 @@ def _extract_limit_censoring(
     without a recorded stop (for older logs); ``None`` turns this off, so
     only recorded limit stops are censored.
 
-    Returns ``(is_right_censored, time_limit_sec, token_limit)``.
+    Returns ``(is_right_censored, time_limit_sec, token_limit, limit_kind)``, where
+    ``limit_kind`` is ``"token"``, ``"time"``, ``"other"`` (a recorded limit of another
+    kind, e.g. messages) or ``""`` (not censored). A limit's value is only a valid
+    censoring point for compute measured in the same units.
     """
     time_limit_raw = eval_config.get("working_limit") or eval_config.get("time_limit")
     token_limit_raw = eval_config.get("token_limit")
@@ -131,9 +134,11 @@ def _extract_limit_censoring(
     # Inspect records explicit limit exceedance in sample["limit"] = {"type": ..., "limit": ...}
     limit_obj = sample.get("limit")
     explicit_limit = False
+    kind = ""
     if isinstance(limit_obj, dict) and limit_obj.get("type"):
         explicit_limit = True
         ltype = str(limit_obj["type"]).lower()
+        kind = "token" if "token" in ltype else ("time" if ("time" in ltype or "working" in ltype) else "other")
         lval = limit_obj.get("limit")
         if lval is not None:
             if "token" in ltype:
@@ -142,9 +147,11 @@ def _extract_limit_censoring(
                 time_limit_sec = float(lval)
     elif isinstance(limit_obj, str) and limit_obj.strip():
         explicit_limit = True
+        ltype = limit_obj.strip().lower()
+        kind = "token" if "token" in ltype else ("time" if ("time" in ltype or "working" in ltype) else "other")
 
     if censor_fraction is None:
-        return explicit_limit, time_limit_sec, token_limit
+        return explicit_limit, time_limit_sec, token_limit, kind
     hit_time = bool(
         np.isfinite(elapsed_sec)
         and np.isfinite(time_limit_sec)
@@ -157,7 +164,9 @@ def _extract_limit_censoring(
         and token_limit > 0
         and tokens_val >= censor_fraction * token_limit
     )
-    return bool(explicit_limit or hit_time or hit_tok), time_limit_sec, token_limit
+    if not kind:
+        kind = "token" if hit_tok else ("time" if hit_time else "")
+    return bool(explicit_limit or hit_time or hit_tok), time_limit_sec, token_limit, kind
 
 
 def _parse_inspect_log_objects(
@@ -212,20 +221,23 @@ def _parse_inspect_log_objects(
             elapsed_raw = sample.get("total_time")
         elapsed_sec = float(elapsed_raw) if (elapsed_raw is not None and float(elapsed_raw) > 0) else float("nan")
 
-        is_cens, time_limit_sec, token_limit = _extract_limit_censoring(
+        is_cens, time_limit_sec, token_limit, limit_kind = _extract_limit_censoring(
             sample, eval_config, elapsed_sec, tokens_val, censor_fraction=censor_fraction
         )
 
         if compute_metric == "tokens":
             compute_val = tokens_val
             if is_cens:
-                compute_cap = token_limit if np.isfinite(token_limit) else tokens_val
+                # A time (or other) limit says nothing about tokens: censor at the use recorded.
+                use_limit = limit_kind == "token" and np.isfinite(token_limit)
+                compute_cap = token_limit if use_limit else tokens_val
             else:
                 compute_cap = float("nan")
         elif compute_metric == "working_time":
             compute_val = elapsed_sec
             if is_cens:
-                compute_cap = time_limit_sec if np.isfinite(time_limit_sec) else elapsed_sec
+                use_limit = limit_kind == "time" and np.isfinite(time_limit_sec)
+                compute_cap = time_limit_sec if use_limit else elapsed_sec
             else:
                 compute_cap = float("nan")
         else:

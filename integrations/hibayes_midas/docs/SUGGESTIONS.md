@@ -12,7 +12,7 @@ What we'd start with, if anything: the cross-check from issue #132 (same Inspect
 
 | # | What we ran into | Suggestion | Size |
 |---|---|---|---|
-| 1 | Runs stopped by a token or time limit are scored like ordinary wrong answers | Record Inspect's limit and error fields in the default loader | small |
+| 1 | The loader records which kind of limit stopped a run, but not its value, and nothing downstream uses it | A processor (or documented recipe) that turns limit stops into censoring when the estimand calls for it | small |
 | 2 | Models with two likelihoods (e.g. accuracy plus compute) keep their second observation during prior predictive checks | Let a model declare all of its observed sites | small to medium |
 | 3 | A pre-fit check that fails is logged, and the fit runs anyway | An opt-in `on_fail: stop` per checker | small |
 | 4 | A pip-installed plugin package still needs a shim file to load | Entry-point plugin discovery, alongside `path:` | small |
@@ -23,13 +23,15 @@ What we'd start with, if anything: the cross-check from issue #132 (same Inspect
 
 ## Technical detail
 
-### 1. Limits and errors in the default loader
+### 1. Using the limit fields the loader already records
 
-**What happens now.** The default extractors record the score but not Inspect's `sample.limit` or `sample.error`. In agentic evals a run cut off by a token or time limit then looks the same as a run that finished with a wrong answer, which biases success rates downward and hides how much of the "failure" is really the budget.
+**What happens now.** The default loader's `SampleSummary` columns already include `limit` (the kind of limit a run hit, e.g. `"token"`) and `error`. What's missing is the limit's value, and any step that uses these columns. So whether a limit stop counts as a failure or as censored is left to each analysis.
 
-**Suggestion.** Record `hit_limit`, `limit_type`, `limit_value`, token totals and `has_error` by default. `hibayes-midas` already has these as `limit_extractor` and `error_extractor`. A limit's value is only applied to measurements in the same units (a token limit never becomes a time), and error text stays opt-in, since it can carry prompts or paths.
+Treating it as a failure is right for "success within this budget". It isn't right for "compute or time to success", where a run cut off at the limit only tells you its success time was longer than the limit. Getting that wrong shifts the time-to-success curve.
 
-**Tests.** Extractor unit tests on real `.eval` files; a pipeline test that a limit-stopped run is not counted as a wrong answer.
+**Suggestion.** Add the limit's value (from `sample.limit.limit`, falling back to the eval config's `token_limit` / `time_limit` / `working_limit`), plus a small processor, or just a documented recipe, that turns limit stops into a censoring indicator when the estimand calls for it. `hibayes-midas` has working versions (`limit_extractor`, `prepare_time_to_event`). A limit's value is used only for measurements in the same units: a token limit never becomes a time.
+
+**Tests.** A pipeline test on real `.eval` files: a limit-stopped run is censored at the limit under the time-to-success setting, and stays a failure under the fixed-budget setting.
 
 ### 2. Declared observables
 
