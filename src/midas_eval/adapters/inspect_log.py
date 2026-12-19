@@ -107,6 +107,23 @@ def _extract_tokens(model_usage: dict[str, Any] | None) -> float:
     return total if (found and total > 0.0) else float("nan")
 
 
+def _limit_kind(ltype: str) -> str:
+    """Inspect limit type -> unit kind. ``working`` and wall-clock ``time`` are different clocks."""
+    if "token" in ltype:
+        return "token"
+    if "working" in ltype:
+        return "working"
+    if "time" in ltype:
+        return "time"
+    return "other"
+
+
+def _clock_limit(eval_config: dict[str, Any], kind: str) -> float:
+    """The configured limit for one clock (``working`` or wall-clock ``time``), or NaN."""
+    raw = eval_config.get("working_limit" if kind == "working" else "time_limit")
+    return float(raw) if raw is not None else float("nan")
+
+
 def _extract_limit_censoring(
     sample: dict[str, Any],
     eval_config: dict[str, Any],
@@ -122,8 +139,9 @@ def _extract_limit_censoring(
     only recorded limit stops are censored.
 
     Returns ``(is_right_censored, time_limit_sec, token_limit, limit_kind)``, where
-    ``limit_kind`` is ``"token"``, ``"time"``, ``"other"`` (a recorded limit of another
-    kind, e.g. messages) or ``""`` (not censored). A limit's value is only a valid
+    ``limit_kind`` is ``"token"``, ``"working"`` (working-time limit), ``"time"``
+    (wall-clock limit), ``"other"`` (a recorded limit of another kind, e.g. messages)
+    or ``""`` (not censored). A limit's value is only a valid
     censoring point for compute measured in the same units.
     """
     time_limit_raw = eval_config.get("working_limit") or eval_config.get("time_limit")
@@ -138,17 +156,21 @@ def _extract_limit_censoring(
     if isinstance(limit_obj, dict) and limit_obj.get("type"):
         explicit_limit = True
         ltype = str(limit_obj["type"]).lower()
-        kind = "token" if "token" in ltype else ("time" if ("time" in ltype or "working" in ltype) else "other")
+        kind = _limit_kind(ltype)
         lval = limit_obj.get("limit")
         if lval is not None:
-            if "token" in ltype:
+            if kind == "token":
                 token_limit = float(lval)
-            elif "time" in ltype or "working" in ltype:
+            elif kind in ("working", "time"):
                 time_limit_sec = float(lval)
+        elif kind in ("working", "time"):
+            time_limit_sec = _clock_limit(eval_config, kind)
     elif isinstance(limit_obj, str) and limit_obj.strip():
         explicit_limit = True
         ltype = limit_obj.strip().lower()
-        kind = "token" if "token" in ltype else ("time" if ("time" in ltype or "working" in ltype) else "other")
+        kind = _limit_kind(ltype)
+        if kind in ("working", "time"):
+            time_limit_sec = _clock_limit(eval_config, kind)
 
     if censor_fraction is None:
         return explicit_limit, time_limit_sec, token_limit, kind
@@ -165,7 +187,8 @@ def _extract_limit_censoring(
         and tokens_val >= censor_fraction * token_limit
     )
     if not kind:
-        kind = "token" if hit_tok else ("time" if hit_time else "")
+        clock = "working" if eval_config.get("working_limit") else "time"
+        kind = "token" if hit_tok else (clock if hit_time else "")
     return bool(explicit_limit or hit_time or hit_tok), time_limit_sec, token_limit, kind
 
 
@@ -217,8 +240,10 @@ def _parse_inspect_log_objects(
 
         tokens_val = _extract_tokens(sample.get("model_usage"))
         elapsed_raw = sample.get("working_time")
+        elapsed_clock = "working"
         if elapsed_raw is None:
             elapsed_raw = sample.get("total_time")
+            elapsed_clock = "time"
         elapsed_sec = float(elapsed_raw) if (elapsed_raw is not None and float(elapsed_raw) > 0) else float("nan")
 
         is_cens, time_limit_sec, token_limit, limit_kind = _extract_limit_censoring(
@@ -236,7 +261,8 @@ def _parse_inspect_log_objects(
         elif compute_metric == "working_time":
             compute_val = elapsed_sec
             if is_cens:
-                use_limit = limit_kind == "time" and np.isfinite(time_limit_sec)
+                # only a limit on the same clock as the recorded elapsed time
+                use_limit = limit_kind == elapsed_clock and np.isfinite(time_limit_sec)
                 compute_cap = time_limit_sec if use_limit else elapsed_sec
             else:
                 compute_cap = float("nan")
