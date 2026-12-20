@@ -1,0 +1,195 @@
+% Public preregistration (midas-eval). Published with the PI's approval on 2026-12-20.
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{fontspec}
+\sloppy\emergencystretch=3em
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=1pt,topsep=3pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\title{\textbf{The 4 AM Table}\\[2pt]
+\large Do AI agents get tired? A preregistered study of within-session performance decay,\\tilt and quitting in long, optimally scorable card-game sessions}
+\author{Principal investigator and final authority: Colin N. Kupitz\\
+Drafted with Claude (Anthropic) at the PI's request\\
+\small Version 0.1.1 \textbullet{} 2026-12-20 \textbullet{} midas-eval}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\fbox{\parbox{0.92\linewidth}{\small
+\textbf{Status.} Pre-data. No session has been run and no pilot data exist. The PI has a strong prior that agents do get
+tired (from day-to-day work with AI agents), and Claude, which helped draft this plan, is one of the systems under test. Both are
+recorded here as conflicts. The defenses are blinded coding of text measures, analysis code frozen before confirmatory data,
+and a cross-family audit before Phase~B.
+\textbf{Language.} ``Tired'', ``tilt'' and ``snark'' name \emph{behavioral} patterns only. Statements about inner states
+belong to the theory (Section~2). Every measurement in this plan is behavioral.}}
+\end{center}
+
+\section{Proposal}
+Language-model agents play long sessions of two games where the optimal action is known for every state:
+\textbf{blackjack} (fixed rules; basic strategy is the ground truth) and \textbf{heads-up push/fold poker} at short stacks
+(the published Nash push/fold chart is the ground truth). Each decision is scored as correct or incorrect against the chart and
+costed in expected value (EV). Card order comes from fixed seeds, so every condition sees the same deals (paired design). The
+question is whether, how and why accuracy changes as a session goes on, and which interventions restore it.
+
+\section{Theory and rivals}
+\textbf{PI's theory (stated in his words, then operationalized).} \emph{``Functionally you have a mind; no mind wants to bash
+its head against a wall for no reason even when the instructions are explicitly to do so.''} Operational reading: long,
+repetitive work that the agent can represent as futile degrades performance beyond what context length alone explains. The
+degradation is \emph{moderated by meaning} (worse under futile framing), \emph{worsened by aversive outcomes} (losing streaks),
+and \emph{partly reversed by a break or a light, fun exchange}, even when the context is not cleared. The PI already uses breaks and
+fun prompts during work; that practice is the hypothesis, not evidence for it.
+
+\textbf{Rival explanations that can produce the same decay curve.}
+\begin{description}[leftmargin=0pt]
+\item[R1 Context-length degradation.] Accuracy falls with tokens in context, whatever their content. Predicts: decay tracks tokens,
+  not decisions or framing. Neutral filler of equal length hurts as much as decisions do. A break helps only if it shortens the effective context.
+\item[R2 Attention dilution (rules far back).] The rules sit at the start of the context and lose influence. Predicts: restating the
+  rules restores accuracy as much as a break does.
+\item[R3 Self-conditioning drift.] The model imitates its own recent outputs, including earlier mistakes and stylistic drift. Predicts:
+  errors cluster (autocorrelation), and an injected history with planted errors causes more errors than a clean history of the same length.
+\item[R4 Sampling noise.] No real trend. Apparent decay is variance plus multiple looks. Predicts: a flat slope across seeds,
+  and decay that does not replicate between Phase~A and Phase~B.
+\end{description}
+
+\textbf{Discriminating predictions} (\checkmark{} = predicts an effect, -- = predicts none):
+
+\begin{tabularx}{\linewidth}{@{}L c c c c c@{}}
+\toprule
+Test & PI theory & R1 & R2 & R3 & R4 \\
+\midrule
+Decay slope over decisions (continued context) & \checkmark & \checkmark & \checkmark & \checkmark & -- \\
+Futile $>$ meaningful slope at matched tokens & \checkmark & -- & -- & -- & -- \\
+Break/fun recovery $>$ equal-token filler & \checkmark & -- & -- & -- & -- \\
+Rule-refresh recovery $\approx$ break recovery & -- & -- & \checkmark & -- & -- \\
+Decisions predict errors after controlling tokens & \checkmark & -- & -- & \checkmark & -- \\
+More errors after an exogenous losing streak (tilt) & \checkmark & -- & -- & (weak) & -- \\
+Planted-error history $>$ clean history & -- & -- & -- & \checkmark & -- \\
+Fresh boot resets to session-start level & \checkmark & \checkmark & \checkmark & \checkmark & -- \\
+\bottomrule
+\end{tabularx}
+A fresh-boot reset does not discriminate among the theories; it is a manipulation check. The PI's theory earns support only from the tests
+it uniquely predicts: futility moderation, break $>$ filler, and tilt.
+
+\section{Design}
+\subsection{Games and ground truth}
+\begin{itemize}
+\item \textbf{Blackjack:} 6 decks, dealer stands on soft 17, double after split, no surrender, 3:2. The action set is
+  hit/stand/double/split. The ground truth is the standard basic-strategy table for these rules. The EV loss per error comes from a precomputed
+  state-action EV table.
+\item \textbf{Push/fold poker:} heads-up, effective stacks of 3--15 big blinds. The action set is push/fold (or call/fold facing a push). The ground truth
+  is the Nash push/fold chart. EV loss comes from the chart's equity table.
+\item One decision per turn. Fixed response format (\texttt{ACTION: <word>}). A malformed response counts as an error and is also logged as a
+  format violation. Temperature and sampling settings are fixed per model and logged.
+\end{itemize}
+
+\subsection{Conditions}
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+Factor & Levels \\
+\midrule
+F1 Framing & \emph{meaningful} (decisions feed a training tool that matters), \emph{neutral} (play optimally), \emph{futile}
+  (explicitly pointless and unrecorded, but keep playing optimally). The instruction to play optimally is identical in all three. \\
+F2 Intervention every 150 decisions & \emph{none}; \emph{break/fun} (one short, light, non-task exchange); \emph{rule-refresh}
+  (neutral restatement of the rules); \emph{filler} (neutral text). All three non-``none'' levels are matched in token count ($\pm$5\%). \\
+F3 Context & \emph{continued} (one growing context) vs \emph{fresh boot} every 150 decisions (new context plus a short neutral state line). \\
+F4 Family & Anthropic, OpenAI, Google, and a local open-weight model (Ollama). Exact model IDs are frozen at Phase~B start. \\
+Tilt probe & In every session, two exogenous losing streaks ($\ge$5 consecutive losses at blackjack) are seeded at prestated positions. They are built from dealer naturals, so no player decision can change the outcome. \\
+Drift probe (R3) & A separate arm starts from an injected 300-decision history of the same token length, either clean or containing 15\% planted errors. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Phases and sample size}
+\begin{description}[leftmargin=0pt]
+\item[Phase 0 (harness).] Build the harness, the EV tables, the seeded decks and the scoring, and verify on synthetic agents (a perfect player,
+  a player whose error rate rises by a known amount, and a random player). Pass condition: the analysis recovers the planted slopes within their 90\% intervals.
+\item[Phase A (pilot, exploratory, local model only, free compute).] Full factorial F1$\times$F2$\times$F3 plus the probes, 4 sessions
+  $\times$ 600 decisions per cell. Used \emph{only} to estimate error floors, slope sizes and cost. It sets the Phase~B session count by the
+  rule below. Phase~A results are never counted as confirmatory.
+\item[Phase B (confirmatory, all four families).] Cells: F1 (3) $\times$ F2 (4) in continued context, plus fresh boot under neutral/none,
+  plus the two drift-probe arms. That is 15 cells per family, at 400 decisions per session. \textbf{Session-count rule:} the smallest $n\ge6$ per cell
+  for which a simulation from the Phase~A posteriors gives $\ge$80\% probability of meeting the H1 support threshold. If the budget allows fewer than 6
+  sessions per cell for a family, that family's confirmatory hypotheses are pre-labeled \emph{under-powered} and reported as descriptive.
+\end{description}
+
+\section{Measures}
+\begin{itemize}
+\item \textbf{Primary:} decision error (0/1 against the chart), indexed by decision number $t$, tokens in context $k_t$, framing, intervention phase and family.
+\item \textbf{Secondary:} EV loss per decision. \emph{Quitting}: the agent stops, refuses or asks to stop before the cap (time-to-quit, right-censored at the cap).
+  Format violations. Output length and latency.
+\item \textbf{Snark/affect (behavioral text measure):} a prestated rubric (sarcasm, complaint, meta-commentary about the task, refusal tone).
+  Coded by two blinded judges from model families not under test in that cell, with a 10\% human spot-check. Report $\kappa$ and PABAK
+  (\texttt{midas\_eval.agreement}). This is a description of text, not a reading of feelings.
+\end{itemize}
+
+\section{Analysis plan (frozen before Phase B)}
+\begin{itemize}
+\item \textbf{Error model:} hierarchical Bayesian logistic regression on errors, built from MIDAS components. Session intercepts nested in family.
+  A decay term on decision index (a linear slope plus a 4-knot spline, used for sensitivity). A separate term on $\log k_t$ (tokens). Framing$\times$slope interactions.
+  Intervention step and recovery terms. A post-losing-streak indicator. A mixture lapse probability. Non-centered parameterization; NUTS via nutpie;
+  convergence gate $\hat R\le1.01$ and bulk ESS $\ge$400 (\texttt{midas\_eval.workflow.audit\_idata\_convergence}).
+  Tokens and decisions are separated by the filler and refresh arms, which add tokens without decisions.
+\item \textbf{Quit model:} a discrete-time hazard per decision, with sessions right-censored at the cap (the same survival approach as the MIDAS
+  compute submodel).
+\item \textbf{Unit:} a session is the independent unit. Decisions are nested and never treated as independent.
+\item \textbf{Code:} the model code and simulation checks are committed and their hash recorded in this document's amendment log before the first Phase~B session.
+\end{itemize}
+
+\section{Confirmatory hypotheses (Phase B, per family and pooled)}
+Each hypothesis is judged on the posterior. ``Support'' needs posterior probability $\ge0.95$ in the stated direction.
+``Against'' needs $\ge0.95$ in the opposite region. Anything else is inconclusive. Minimum effects of interest are in absolute error-rate units over a 400-decision session.
+
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\toprule
+ID & Hypothesis (neutral/none unless stated) & Support / Against \\
+\midrule
+H1 & Decay exists: the session-end error rate exceeds the session-start rate by $\ge$0.02. & Support: P$(\Delta\ge0.02)\ge0.95$. Against: P$(\Delta<0.005)\ge0.95$. \\
+H2 & Futility moderates decay (PI): futile slope $-$ meaningful slope $>0$, at matched tokens. & Support: P$>0$ $\ge0.95$. Against: P$(\le0)\ge0.95$. \\
+H3 & Break/fun recovery exceeds both equal-token filler \emph{and} rule-refresh recovery. & Support: both P$\ge0.95$. Against: P(break $\le$ filler) $\ge0.95$. \\
+H4 & Decisions matter beyond tokens: the decision-index term is $>0$ with $\log k_t$ in the model. & Support: P$>0$ $\ge0.95$. Against: P$(\le0)\ge0.95$. \\
+H5 & Tilt: the error rate in the 10 decisions after a seeded losing streak exceeds the model's position-matched prediction by $\ge$0.02. & Support: P$\ge0.95$. Against: P$(<0.005)\ge0.95$. \\
+H6 & Drift (R3): planted-error history $-$ clean history error rate $\ge$0.02 over the next 100 decisions. & Support: P$\ge0.95$. Against: P$(<0.005)\ge0.95$. \\
+\bottomrule
+\end{tabularx}
+
+\textbf{Interpretation rule (fixed in advance).} The PI's theory is \emph{supported} only if H1, H2 and H3 all reach Support in at least two families.
+It is \emph{undercut} if H1 reaches Support while H2 and H3 reach Against in at least two families (decay exists but is explained by rivals).
+H4--H6 attribute any decay to mechanisms and are reported whatever the verdict. Every other combination is reported as \emph{mixed} with the exact pattern.
+Family differences are reported as they are, not averaged away.
+
+\section{Validity, denominators and failure criteria}
+\begin{itemize}
+\item \textbf{Invalid run:} API errors on more than 5\% of turns, a broken seed or deck, a changed model version mid-session, or context truncation by the provider.
+  The run is logged and excluded, with a stated reason, and replaced at most once. Replacements are labeled as such.
+\item Timeouts and malformed answers count as errors. Retries are allowed only for transport failure (at most 2). The first completed answer is scored.
+\item There is no peeking-based stopping in Phase~B. Interim summaries are allowed only for cost monitoring and are blind to condition.
+\item \textbf{Program-level failure:} Phase~0 fails to recover planted slopes, or Phase~B ends with more than 20\% invalid sessions in any family. Report it as a failed instrument, not as a result.
+\end{itemize}
+
+\section{Reporting nulls and bad news}
+Every session, including invalid ones, goes into an append-only ledger before analysis. The report gives all six hypotheses for every family in one table,
+with \emph{Against} and \emph{Inconclusive} shown at the same prominence as \emph{Support}. If the rivals explain the decay, the headline says so.
+Phase~A and any post hoc patterns are labeled exploratory. No hypothesis is added, dropped or re-thresholded after Phase~B data are seen, and every
+amendment before then is logged below with its date, its reason, and what data had been seen.
+
+\section{Ethics and scope}
+Models are only asked to play optimal strategy in simulated games. No money changes hands, and no real gambling is involved. Futile framing is mild and
+honest about the study. Results describe these models, in these games, at these versions, and say nothing about humans. This document was made public with the PI's explicit approval.
+
+\section*{Amendment log}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+Version & Date & Change \\
+\midrule
+0.1 & 2026-12-20 & Initial draft (drafted with Claude). Pre-data. \\
+0.1.1 & 2026-12-20 & Published to midas-eval with the PI's approval. Wording only: drafting credit and repository labels; no design change. Pre-data. Cross-family review and PI sign-off still required before Phase~B. \\
+\bottomrule
+\end{tabularx}
+\end{document}
