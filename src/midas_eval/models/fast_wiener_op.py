@@ -773,3 +773,351 @@ def _numba_funcify_wiener_uq_lapse_grad(op: _WienerUQLapseGradOp, **kwargs):
         return ga * scale, gb * scale, gt * scale, gd * scale, ge * scale
 
     return fn
+
+
+@numba.njit
+def _wiener_log_sf_and_grads_scalar(
+    t_cap: float,
+    a: float,
+    b: float,
+    tau: float,
+    d: float,
+) -> tuple[bool, float, float, float, float, float]:
+    """Exact log survival log P(FPT > t_cap | a, b, tau, d) and gradients w.r.t. (a, b, tau, d).
+
+    Uses the absorbing-boundary Brownian motion eigenfunction expansion on [0, a] with
+    overflow-safe log-factoring. Valid across all drifts d and t_tilde = (t_cap - tau)/a^2 >= 0.05.
+    """
+    t = t_cap - tau
+    if not (
+        math.isfinite(t_cap)
+        and math.isfinite(a)
+        and math.isfinite(b)
+        and math.isfinite(tau)
+        and math.isfinite(d)
+    ):
+        return False, -math.inf, 0.0, 0.0, 0.0, 0.0
+    if a <= 0.0 or b <= 0.0 or b >= 1.0 or t <= 0.0:
+        return False, -math.inf, 0.0, 0.0, 0.0, 0.0
+
+    inv_a = 1.0 / a
+    inv_a2 = inv_a * inv_a
+    tt = t * inv_a2
+    if tt <= 1e-12 or not math.isfinite(tt):
+        return False, -math.inf, 0.0, 0.0, 0.0, 0.0
+
+    # Choose series truncation so trailing exp(-0.5 * k^2 * pi^2 * tt) < 1e-100.
+    k_terms = 36 if tt >= 0.15 else (64 if tt >= 0.05 else 96)
+    pi = math.pi
+    pi2 = pi * pi
+    v = d * a
+    v2 = v * v
+
+    x0 = -v * b
+    x1 = v * (1.0 - b)
+    m_e = x0 if x0 >= x1 else x1
+    e0 = math.exp(x0 - m_e)
+    e1 = math.exp(x1 - m_e)
+    m_t = -0.5 * (v2 + pi2) * tt
+
+    acc = 0.0
+    acc_dv = 0.0
+    acc_db = 0.0
+    acc_dtt = 0.0
+
+    for k in range(1, k_terms + 1):
+        kpi = k * pi
+        kpi2 = kpi * kpi
+        sign = 1.0 if (k & 1) else -1.0  # -(-1)^k
+        bracket = e0 + sign * e1
+        d_bracket_dv = -b * e0 + sign * (1.0 - b) * e1
+        denom = v2 + kpi2
+        inv_denom = 1.0 / denom
+        decay = math.exp(-0.5 * (kpi2 - pi2) * tt)
+        sk = math.sin(kpi * b)
+        ck = math.cos(kpi * b)
+
+        base = k * sk * inv_denom * decay
+        term = base * bracket
+        acc += term
+        acc_dv += k * sk * inv_denom * decay * (d_bracket_dv - 2.0 * v * inv_denom * bracket)
+        acc_db += k * kpi * ck * inv_denom * decay * bracket
+        acc_dtt += -0.5 * k * sk * bracket * decay
+
+    if acc <= 0.0 or not math.isfinite(acc):
+        return False, -math.inf, 0.0, 0.0, 0.0, 0.0
+
+    log_sf = math.log(2.0 * pi) + m_e + m_t + math.log(acc)
+    if log_sf > 0.0:
+        # Guard tiny numerical overshoot near 0 (survival cannot exceed 1.0).
+        if log_sf < 1e-12:
+            log_sf = 0.0
+        else:
+            return False, -math.inf, 0.0, 0.0, 0.0, 0.0
+
+    inv_acc = 1.0 / acc
+    d_dv = -v * tt + acc_dv * inv_acc
+    d_db = -v + acc_db * inv_acc
+    d_dtt = acc_dtt * inv_acc
+
+    g_a = d_dv * d + d_dtt * (-2.0 * tt * inv_a)
+    g_b = d_db
+    g_tau = d_dtt * (-inv_a2)
+    g_d = d_dv * a
+
+    if not (
+        math.isfinite(log_sf)
+        and math.isfinite(g_a)
+        and math.isfinite(g_b)
+        and math.isfinite(g_tau)
+        and math.isfinite(g_d)
+    ):
+        return False, -math.inf, 0.0, 0.0, 0.0, 0.0
+    return True, log_sf, g_a, g_b, g_tau, g_d
+
+
+@numba.njit
+def _wiener_uq_lapse_censored_logp_and_grads_numba(
+    alpha_uq: np.ndarray,
+    beta_uq: np.ndarray,
+    tau_uq: np.ndarray,
+    delta_uq: np.ndarray,
+    lapse_uq: np.ndarray,
+    rt_obs: np.ndarray,
+    resp_upper: np.ndarray,
+    uq_index: np.ndarray,
+    cens_uq_index: np.ndarray,
+    cens_count: np.ndarray,
+    k_small: int,
+    k_large: int,
+    t_cap: float,
+) -> tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Joint Wiener FPT + learnable uniform lapse + exact right-censored survival at t_cap.
+
+    Stop observations on (0, t_cap]:
+      p_stop(t, y) = (1 - eps_u) * f_W(t, y) + eps_u / (2 * t_cap)
+    Right-censored observations at exact t_cap:
+      P(T > t_cap) = (1 - eps_u) * S_W(t_cap)
+    Sums strictly to 1.0 over (0, t_cap] U (t_cap, inf).
+    """
+    lp, g_a, g_b, g_tau, g_d, g_eps = _wiener_uq_lapse_logp_and_grads_numba(
+        alpha_uq,
+        beta_uq,
+        tau_uq,
+        delta_uq,
+        lapse_uq,
+        rt_obs,
+        resp_upper,
+        uq_index,
+        k_small,
+        k_large,
+        t_cap,
+    )
+    if not math.isfinite(lp):
+        return -math.inf, g_a, g_b, g_tau, g_d, g_eps
+
+    n_cens = cens_uq_index.shape[0]
+    for j in range(n_cens):
+        cnt = cens_count[j]
+        if cnt <= 0.0:
+            continue
+        u = cens_uq_index[j]
+        eps = lapse_uq[u]
+        if eps <= 0.0 or eps >= 1.0 or not math.isfinite(eps):
+            g_a[:] = 0.0
+            g_b[:] = 0.0
+            g_tau[:] = 0.0
+            g_d[:] = 0.0
+            g_eps[:] = 0.0
+            return -math.inf, g_a, g_b, g_tau, g_d, g_eps
+        ok, log_sf, da, db, dtau, dd = _wiener_log_sf_and_grads_scalar(
+            t_cap, alpha_uq[u], beta_uq[u], tau_uq[u], delta_uq[u]
+        )
+        if not ok:
+            g_a[:] = 0.0
+            g_b[:] = 0.0
+            g_tau[:] = 0.0
+            g_d[:] = 0.0
+            g_eps[:] = 0.0
+            return -math.inf, g_a, g_b, g_tau, g_d, g_eps
+        lp += cnt * (math.log(1.0 - eps) + log_sf)
+        g_a[u] += cnt * da
+        g_b[u] += cnt * db
+        g_tau[u] += cnt * dtau
+        g_d[u] += cnt * dd
+        g_eps[u] += cnt * (-1.0 / (1.0 - eps))
+
+    if not math.isfinite(lp):
+        g_a[:] = 0.0
+        g_b[:] = 0.0
+        g_tau[:] = 0.0
+        g_d[:] = 0.0
+        g_eps[:] = 0.0
+        return -math.inf, g_a, g_b, g_tau, g_d, g_eps
+    return lp, g_a, g_b, g_tau, g_d, g_eps
+
+
+class _WienerUQLapseCensoredGradOp(Op):
+    __props__ = ("k_small", "k_large", "t_cap")
+
+    def __init__(self, k_small: int = 4, k_large: int = 6, t_cap: float = 8.192) -> None:
+        self.k_small = int(k_small)
+        self.k_large = int(k_large)
+        self.t_cap = float(t_cap)
+
+    def make_node(
+        self,
+        alpha_uq,
+        beta_uq,
+        tau_uq,
+        delta_uq,
+        lapse_uq,
+        rt_obs,
+        resp_upper,
+        uq_index,
+        cens_uq_index,
+        cens_count,
+        gz,
+    ):
+        inputs = [
+            pt.as_tensor_variable(alpha_uq, dtype="float64"),
+            pt.as_tensor_variable(beta_uq, dtype="float64"),
+            pt.as_tensor_variable(tau_uq, dtype="float64"),
+            pt.as_tensor_variable(delta_uq, dtype="float64"),
+            pt.as_tensor_variable(lapse_uq, dtype="float64"),
+            pt.as_tensor_variable(rt_obs, dtype="float64"),
+            pt.as_tensor_variable(resp_upper, dtype="bool"),
+            pt.as_tensor_variable(uq_index, dtype="int64"),
+            pt.as_tensor_variable(cens_uq_index, dtype="int64"),
+            pt.as_tensor_variable(cens_count, dtype="float64"),
+            pt.as_tensor_variable(gz, dtype="float64"),
+        ]
+        outputs = [inp.type() for inp in inputs[:5]]
+        return Apply(self, inputs, outputs)
+
+    def perform(self, node, inputs, outputs) -> None:
+        a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count, gz = inputs
+        _, ga, gb, gt, gd, ge = _wiener_uq_lapse_censored_logp_and_grads_numba(
+            a,
+            b,
+            tau,
+            d,
+            eps,
+            rt_obs,
+            resp_upper,
+            uq_index,
+            cens_uq_index,
+            cens_count,
+            self.k_small,
+            self.k_large,
+            self.t_cap,
+        )
+        scale = float(gz)
+        outputs[0][0] = ga * scale
+        outputs[1][0] = gb * scale
+        outputs[2][0] = gt * scale
+        outputs[3][0] = gd * scale
+        outputs[4][0] = ge * scale
+
+
+class WienerUQLapseCensoredLogpOp(Op):
+    """Fused Numba Wiener FPT + learnable uniform lapse + exact right-censored survival Op."""
+
+    __props__ = ("k_small", "k_large", "t_cap")
+
+    def __init__(self, k_small: int = 4, k_large: int = 6, t_cap: float = 8.192) -> None:
+        self.k_small = int(k_small)
+        self.k_large = int(k_large)
+        self.t_cap = float(t_cap)
+        if self.t_cap <= 0.0:
+            raise ValueError("t_cap must be strictly positive.")
+        self._grad_op = _WienerUQLapseCensoredGradOp(self.k_small, self.k_large, self.t_cap)
+
+    def make_node(
+        self,
+        alpha_uq,
+        beta_uq,
+        tau_uq,
+        delta_uq,
+        lapse_uq,
+        rt_obs,
+        resp_upper,
+        uq_index,
+        cens_uq_index,
+        cens_count,
+    ):
+        inputs = [
+            pt.as_tensor_variable(alpha_uq, dtype="float64"),
+            pt.as_tensor_variable(beta_uq, dtype="float64"),
+            pt.as_tensor_variable(tau_uq, dtype="float64"),
+            pt.as_tensor_variable(delta_uq, dtype="float64"),
+            pt.as_tensor_variable(lapse_uq, dtype="float64"),
+            pt.as_tensor_variable(rt_obs, dtype="float64"),
+            pt.as_tensor_variable(resp_upper, dtype="bool"),
+            pt.as_tensor_variable(uq_index, dtype="int64"),
+            pt.as_tensor_variable(cens_uq_index, dtype="int64"),
+            pt.as_tensor_variable(cens_count, dtype="float64"),
+        ]
+        outputs = [pt.dscalar().type()]
+        return Apply(self, inputs, outputs)
+
+    def perform(self, node, inputs, outputs) -> None:
+        a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count = inputs
+        lp, _, _, _, _, _ = _wiener_uq_lapse_censored_logp_and_grads_numba(
+            a,
+            b,
+            tau,
+            d,
+            eps,
+            rt_obs,
+            resp_upper,
+            uq_index,
+            cens_uq_index,
+            cens_count,
+            self.k_small,
+            self.k_large,
+            self.t_cap,
+        )
+        outputs[0][0] = np.asarray(lp, dtype=np.float64)
+
+    def connection_pattern(self, node):
+        return [[True], [True], [True], [True], [True], [False], [False], [False], [False], [False]]
+
+    def pullback(self, inputs, outputs, output_grads):
+        a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count = inputs
+        ga, gb, gt, gd, ge = self._grad_op(
+            a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count, output_grads[0]
+        )
+        disc = DisconnectedType()()
+        return [ga, gb, gt, gd, ge, disc, disc, disc, disc, disc]
+
+
+@numba_funcify.register(WienerUQLapseCensoredLogpOp)
+def _numba_funcify_wiener_uq_lapse_censored_logp(op: WienerUQLapseCensoredLogpOp, **kwargs):
+    k_small, k_large, t_cap = op.k_small, op.k_large, op.t_cap
+
+    @numba.njit
+    def fn(a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count):
+        lp, _, _, _, _, _ = _wiener_uq_lapse_censored_logp_and_grads_numba(
+            a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count, k_small, k_large, t_cap
+        )
+        out = np.empty((), dtype=np.float64)
+        out[()] = lp
+        return out
+
+    return fn
+
+
+@numba_funcify.register(_WienerUQLapseCensoredGradOp)
+def _numba_funcify_wiener_uq_lapse_censored_grad(op: _WienerUQLapseCensoredGradOp, **kwargs):
+    k_small, k_large, t_cap = op.k_small, op.k_large, op.t_cap
+
+    @numba.njit
+    def fn(a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count, gz):
+        _, ga, gb, gt, gd, ge = _wiener_uq_lapse_censored_logp_and_grads_numba(
+            a, b, tau, d, eps, rt_obs, resp_upper, uq_index, cens_uq_index, cens_count, k_small, k_large, t_cap
+        )
+        scale = gz.item()
+        return ga * scale, gb * scale, gt * scale, gd * scale, ge * scale
+
+    return fn

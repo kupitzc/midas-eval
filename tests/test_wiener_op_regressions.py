@@ -14,8 +14,11 @@ pytest.importorskip("numba")
 from pytensor.compile.mode import Mode
 
 from midas_eval.models.fast_wiener_op import (
+    WienerUQLapseCensoredLogpOp,
     WienerUQLapseLogpOp,
     WienerUQLogpOp,
+    _wiener_log_sf_and_grads_scalar,
+    _wiener_uq_lapse_censored_logp_and_grads_numba,
     _wiener_uq_lapse_logp_and_grads_numba,
     _wiener_uq_logp_and_grads_numba,
 )
@@ -355,3 +358,100 @@ def test_wiener_uq_learnable_lapse_wide_sweep_fd_and_op_grad() -> None:
         )
         assert lp_b == -math.inf
         assert all(np.array_equal(arr, np.zeros(2)) for arr in g_b)
+
+
+def test_wiener_right_censored_survival_quad_and_fd_grads() -> None:
+    """Verify exact log survival matches numerical quadrature and central FD grads on all 5 params."""
+    from scipy.integrate import quad
+
+    t_cap = 8.192
+    for a_v, b_v, tau_v, d_v in [
+        (2.4, 0.48, 0.60, 0.0),
+        (2.4, 0.48, 0.60, -1.5),
+        (4.5, 0.55, 0.40, 0.8),
+        (6.0, 0.30, 0.50, -0.5),
+        (2.4, 0.48, 0.60, 2.5),
+    ]:
+        ok, lsf, ga, gb, gt, gd = _wiener_log_sf_and_grads_scalar(t_cap, a_v, b_v, tau_v, d_v)
+        assert ok and math.isfinite(lsf) and lsf <= 0.0
+        p_obs, _ = quad(
+            lambda t: math.exp(
+                _wiener_uq_logp_and_grads_numba(
+                    np.array([a_v]), np.array([b_v]), np.array([0.0]), np.array([d_v]),
+                    np.array([t]), np.array([True]), np.array([0], dtype=np.int64), 8, 12, 0.0, 10.0,
+                )[0]
+            )
+            + math.exp(
+                _wiener_uq_logp_and_grads_numba(
+                    np.array([a_v]), np.array([b_v]), np.array([0.0]), np.array([d_v]),
+                    np.array([t]), np.array([False]), np.array([0], dtype=np.int64), 8, 12, 0.0, 10.0,
+                )[0]
+            ),
+            0.0,
+            t_cap - tau_v,
+            limit=200,
+            epsabs=1e-12,
+            epsrel=1e-10,
+        )
+        s_quad = max(0.0, 1.0 - p_obs)
+        assert np.isclose(math.exp(lsf), s_quad, rtol=1e-4, atol=1e-12)
+
+        h = 1e-6
+        for k_pos, g_ana in enumerate((ga, gb, gt, gd)):
+            vals_p = [a_v, b_v, tau_v, d_v]
+            vals_m = [a_v, b_v, tau_v, d_v]
+            vals_p[k_pos] += h
+            vals_m[k_pos] -= h
+            okp, lp_p, *_ = _wiener_log_sf_and_grads_scalar(t_cap, *vals_p)
+            okm, lp_m, *_ = _wiener_log_sf_and_grads_scalar(t_cap, *vals_m)
+            assert okp and okm
+            fd = (lp_p - lp_m) / (2.0 * h)
+            assert np.isclose(g_ana, fd, rtol=1e-5, atol=1e-6), (
+                f"k={k_pos} ({a_v},{b_v},{tau_v},{d_v}): ana={g_ana} fd={fd}"
+            )
+
+    # Joint Op including a censored-only cell (index 2 has zero stop rows!)
+    a = np.array([2.2, 3.8, 4.2], dtype=np.float64)
+    b = np.array([0.48, 0.52, 0.45], dtype=np.float64)
+    tau = np.array([0.55, 0.45, 0.50], dtype=np.float64)
+    d = np.array([1.2, 0.4, -0.3], dtype=np.float64)
+    eps = np.array([0.02, 0.01, 0.015], dtype=np.float64)
+    rts = np.array([0.9, 2.1, 0.30, 3.5], dtype=np.float64)  # 0.30 < tau[1]=0.45
+    resp = np.array([True, False, True, True], dtype=np.bool_)
+    idx = np.array([0, 0, 1, 1], dtype=np.int64)
+    cens_idx = np.array([1, 2], dtype=np.int64)
+    cens_cnt = np.array([2.0, 3.0], dtype=np.float64)
+
+    lp_j, *g_j = _wiener_uq_lapse_censored_logp_and_grads_numba(
+        a, b, tau, d, eps, rts, resp, idx, cens_idx, cens_cnt, 4, 6, t_cap
+    )
+    assert math.isfinite(lp_j)
+    # Central FD on all 5 vectors (including censored-only cell 2!)
+    params = [a, b, tau, d, eps]
+    for k_pos, (p_arr, g_ana) in enumerate(zip(params, g_j, strict=True)):
+        h = 1e-6 if k_pos < 4 else 1e-5
+        for j in range(len(p_arr)):
+            args_p = [p.copy() for p in params]
+            args_m = [p.copy() for p in params]
+            args_p[k_pos][j] += h
+            args_m[k_pos][j] -= h
+            lp_p = _wiener_uq_lapse_censored_logp_and_grads_numba(
+                *args_p, rts, resp, idx, cens_idx, cens_cnt, 4, 6, t_cap
+            )[0]
+            lp_m = _wiener_uq_lapse_censored_logp_and_grads_numba(
+                *args_m, rts, resp, idx, cens_idx, cens_cnt, 4, 6, t_cap
+            )[0]
+            fd = (lp_p - lp_m) / (2.0 * h)
+            assert np.isclose(float(g_ana[j]), fd, rtol=1e-5, atol=1e-6), (
+                f"joint k={k_pos} j={j}: ana={g_ana[j]} fd={fd}"
+            )
+
+    # PyTensor Op graph + pullback matches direct kernel
+    syms = [pt.dvector(name) for name in ("a", "b", "tau", "d", "eps")]
+    op = WienerUQLapseCensoredLogpOp(k_small=4, k_large=6, t_cap=t_cap)
+    out = op(*syms, rts, resp, idx, cens_idx, cens_cnt)
+    fn = pytensor.function(syms, [out, *pt.grad(out, syms)], mode=Mode(linker="py", optimizer="fast_run"))
+    got = fn(a, b, tau, d, eps)
+    assert np.isclose(got[0], lp_j, rtol=1e-12, atol=1e-12)
+    for g_op, g_ref in zip(got[1:], g_j, strict=True):
+        assert np.allclose(g_op, g_ref, rtol=1e-12, atol=1e-12)
