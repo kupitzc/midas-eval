@@ -13,7 +13,12 @@ pytest.importorskip("numba")
 
 from pytensor.compile.mode import Mode
 
-from midas_eval.models.fast_wiener_op import WienerUQLogpOp, _wiener_uq_logp_and_grads_numba
+from midas_eval.models.fast_wiener_op import (
+    WienerUQLapseLogpOp,
+    WienerUQLogpOp,
+    _wiener_uq_lapse_logp_and_grads_numba,
+    _wiener_uq_logp_and_grads_numba,
+)
 from midas_eval.models.human_ai_wdm import wiener_fpt_logpdf
 
 
@@ -276,3 +281,77 @@ def test_wiener_lapse_mixture_exact_gradients_and_contaminant_robustness() -> No
             )[0]
             fd = (lp_p - lp_m) / (2.0 * h)
             assert np.isclose(float(g_ana[j]), fd, rtol=1e-6, atol=1e-7)
+
+
+def test_wiener_uq_learnable_lapse_wide_sweep_fd_and_op_grad() -> None:
+    """Wide-lapse FD sweep (0.02%..20%) + pure-lapse rt < tau + PyTensor grad parity."""
+    a = np.array([1.4, 1.8], dtype=np.float64)
+    b = np.array([0.52, 0.45], dtype=np.float64)
+    tau = np.array([0.22, 0.25], dtype=np.float64)
+    d = np.array([0.85, -0.40], dtype=np.float64)
+    rts = np.array([0.42, 0.78, 4.95, 0.15, 0.91, 2.30], dtype=np.float64)  # 0.15 < tau=0.25
+    resp = np.array([True, False, True, False, True, False], dtype=np.bool_)
+    idx = np.array([0, 0, 0, 1, 1, 1], dtype=np.int64)
+    rt_max = 6.0
+
+    for eps_val in (0.0002, 0.002, 0.01, 0.05, 0.20):
+        eps = np.array([eps_val, min(0.25, eps_val * 1.25)], dtype=np.float64)
+        lp, ga, gb, gt, gd, ge = _wiener_uq_lapse_logp_and_grads_numba(
+            a, b, tau, d, eps, rts, resp, idx, k_small=4, k_large=6, lapse_rt_max=rt_max
+        )
+        assert math.isfinite(lp)
+
+        # Equal lapse across both cells must match fixed-lapse kernel bit-close
+        eps_same = np.array([eps_val, eps_val], dtype=np.float64)
+        lp_var, *g_var = _wiener_uq_lapse_logp_and_grads_numba(
+            a, b, tau, d, eps_same, rts, resp, idx, k_small=4, k_large=6, lapse_rt_max=rt_max
+        )
+        lp_fix, *g_fix = _wiener_uq_logp_and_grads_numba(
+            a, b, tau, d, rts, resp, idx, k_small=4, k_large=6, lapse_prob=eps_val, lapse_rt_max=rt_max
+        )
+        assert np.isclose(lp_var, lp_fix, rtol=1e-12, atol=1e-12)
+        for gv, gf in zip(g_var[:4], g_fix, strict=True):
+            assert np.allclose(gv, gf, rtol=1e-11, atol=1e-11)
+
+        # Central finite differences on all 5 parameter vectors including learnable lapse
+        params = [a, b, tau, d, eps]
+        grads = [ga, gb, gt, gd, ge]
+        for k_pos, (p_arr, g_ana) in enumerate(zip(params, grads, strict=True)):
+            h = 1e-6 if k_pos < 4 else min(1e-6, 0.1 * eps_val)
+            for j in range(len(p_arr)):
+                args_p = [p.copy() for p in params]
+                args_m = [p.copy() for p in params]
+                args_p[k_pos][j] += h
+                args_m[k_pos][j] -= h
+                lp_p = _wiener_uq_lapse_logp_and_grads_numba(
+                    *args_p, rts, resp, idx, k_small=4, k_large=6, lapse_rt_max=rt_max
+                )[0]
+                lp_m = _wiener_uq_lapse_logp_and_grads_numba(
+                    *args_m, rts, resp, idx, k_small=4, k_large=6, lapse_rt_max=rt_max
+                )[0]
+                fd = (lp_p - lp_m) / (2.0 * h)
+                assert np.isclose(float(g_ana[j]), fd, rtol=1e-5, atol=1e-6), (
+                    f"eps={eps_val} k={k_pos} j={j}: ana={g_ana[j]} fd={fd}"
+                )
+
+    # PyTensor Op graph + pullback matches direct kernel
+    syms = [pt.dvector(name) for name in ("a", "b", "tau", "d", "eps")]
+    op = WienerUQLapseLogpOp(k_small=4, k_large=6, lapse_rt_max=rt_max)
+    out = op(*syms, rts, resp, idx)
+    fn = pytensor.function(syms, [out, *pt.grad(out, syms)], mode=Mode(linker="py", optimizer="fast_run"))
+    eps_t = np.array([0.01, 0.03], dtype=np.float64)
+    got = fn(a, b, tau, d, eps_t)
+    ref = _wiener_uq_lapse_logp_and_grads_numba(
+        a, b, tau, d, eps_t, rts, resp, idx, k_small=4, k_large=6, lapse_rt_max=rt_max
+    )
+    assert np.isclose(got[0], ref[0], rtol=1e-12, atol=1e-12)
+    for g_op, g_ref in zip(got[1:], ref[1:], strict=True):
+        assert np.allclose(g_op, g_ref, rtol=1e-12, atol=1e-12)
+
+    # Invalid lapse bounds return (-inf, zeros)
+    for bad_eps in (np.array([0.0, 0.02]), np.array([1.0, 0.02]), np.array([-0.01, 0.02])):
+        lp_b, *g_b = _wiener_uq_lapse_logp_and_grads_numba(
+            a, b, tau, d, bad_eps, rts, resp, idx, k_small=4, k_large=6, lapse_rt_max=rt_max
+        )
+        assert lp_b == -math.inf
+        assert all(np.array_equal(arr, np.zeros(2)) for arr in g_b)

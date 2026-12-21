@@ -476,3 +476,300 @@ def _numba_funcify_wiener_uq_grad(op: _WienerUQGradOp, **kwargs):
         return ga * scale, gb * scale, gt * scale, gd * scale
 
     return wiener_grad_fn
+
+
+@numba.njit(cache=True)
+def _wiener_uq_lapse_logp_and_grads_numba(
+    alpha_uq: np.ndarray,
+    beta_uq: np.ndarray,
+    tau_uq: np.ndarray,
+    delta_uq: np.ndarray,
+    lapse_uq: np.ndarray,
+    rt_obs: np.ndarray,
+    resp_upper: np.ndarray,
+    uq_index: np.ndarray,
+    k_small: int = 4,
+    k_large: int = 6,
+    lapse_rt_max: float = 10.0,
+) -> tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Fused Navarro-Fuss Wiener + per-cell learned uniform lapse ("whoopsie") kernel.
+
+    Evaluates:
+        f_mix(rt, resp) = (1 - eps_u) * f_Wiener(rt, resp; a_u, b_u, tau_u, d_u) + eps_u / (2 * lapse_rt_max)
+    with exact analytical gradients w.r.t. `(alpha_uq, beta_uq, tau_uq, delta_uq, lapse_uq)`.
+    """
+    n_uq = alpha_uq.shape[0]
+    n_trials = rt_obs.shape[0]
+
+    g_alpha = np.zeros(n_uq, dtype=np.float64)
+    g_beta = np.zeros(n_uq, dtype=np.float64)
+    g_tau = np.zeros(n_uq, dtype=np.float64)
+    g_delta = np.zeros(n_uq, dtype=np.float64)
+    g_lapse = np.zeros(n_uq, dtype=np.float64)
+
+    if not (lapse_rt_max > 0.0 and math.isfinite(lapse_rt_max)):
+        return -math.inf, g_alpha, g_beta, g_tau, g_delta, g_lapse
+
+    log_2T = math.log(2.0 * lapse_rt_max)
+    total_lp = 0.0
+    pi = math.pi
+    pi2 = pi * pi
+
+    for i in range(n_trials):
+        u = uq_index[i]
+        if u < 0 or u >= n_uq:
+            g_alpha[:] = 0.0
+            g_beta[:] = 0.0
+            g_tau[:] = 0.0
+            g_delta[:] = 0.0
+            g_lapse[:] = 0.0
+            return -math.inf, g_alpha, g_beta, g_tau, g_delta, g_lapse
+
+        a = alpha_uq[u]
+        b = beta_uq[u]
+        tau = tau_uq[u]
+        d = delta_uq[u]
+        eps = lapse_uq[u]
+        rt_i = rt_obs[i]
+
+        if not (
+            math.isfinite(a)
+            and math.isfinite(b)
+            and math.isfinite(tau)
+            and math.isfinite(d)
+            and math.isfinite(eps)
+            and math.isfinite(rt_i)
+        ):
+            g_alpha[:] = 0.0
+            g_beta[:] = 0.0
+            g_tau[:] = 0.0
+            g_delta[:] = 0.0
+            g_lapse[:] = 0.0
+            return -math.inf, g_alpha, g_beta, g_tau, g_delta, g_lapse
+
+        if a <= 1e-9 or b <= 1e-9 or b >= 1.0 - 1e-9 or eps <= 1e-12 or eps >= 1.0 - 1e-12:
+            g_alpha[:] = 0.0
+            g_beta[:] = 0.0
+            g_tau[:] = 0.0
+            g_delta[:] = 0.0
+            g_lapse[:] = 0.0
+            return -math.inf, g_alpha, g_beta, g_tau, g_delta, g_lapse
+
+        if rt_i <= 0.0 or rt_i > lapse_rt_max:
+            g_alpha[:] = 0.0
+            g_beta[:] = 0.0
+            g_tau[:] = 0.0
+            g_delta[:] = 0.0
+            g_lapse[:] = 0.0
+            return -math.inf, g_alpha, g_beta, g_tau, g_delta, g_lapse
+
+        log_1m_eps = math.log(1.0 - eps)
+        log_lapse_term = math.log(eps) - log_2T
+
+        t = rt_i - tau
+        if t <= 1e-12:
+            total_lp += log_lapse_term
+            g_lapse[u] += 1.0 / eps
+            continue
+
+        if resp_upper[i]:
+            w = 1.0 - b
+            v = -d
+            sign_w = -1.0
+            sign_v = -1.0
+        else:
+            w = b
+            v = d
+            sign_w = 1.0
+            sign_v = 1.0
+
+        inv_a = 1.0 / a
+        inv_a2 = inv_a * inv_a
+        tt = t * inv_a2
+        if tt <= 1e-150 or not math.isfinite(tt):
+            total_lp += log_lapse_term
+            g_lapse[u] += 1.0 / eps
+            continue
+
+        lp_pre = -v * a * w - 0.5 * v * v * t - 2.0 * math.log(a)
+        dlp_dv = -a * w - v * t
+        dlp_da_pre = -v * w - 2.0 * inv_a
+        dlp_dw_pre = -v * a
+        dlp_dtau_pre = 0.5 * v * v
+
+        if tt < 0.25:
+            inv_tt = 1.0 / tt
+            m_s = -0.5 * w * w * inv_tt
+            s_val = 0.0
+            s_u3 = 0.0
+            s_dw = 0.0
+            for k in range(-k_small, k_small + 1):
+                uk = w + 2.0 * k
+                uk2 = uk * uk
+                delta_exp = -2.0 * k * (w + k) * inv_tt
+                ek = math.exp(delta_exp)
+                s_val += uk * ek
+                s_u3 += uk * uk2 * ek
+                s_dw += (1.0 - uk2 * inv_tt) * ek
+            if s_val <= 0.0 or not math.isfinite(s_val):
+                total_lp += log_lapse_term
+                g_lapse[u] += 1.0 / eps
+                continue
+            lp_norm = -0.5 * _LOG_2PI - 1.5 * math.log(tt) + m_s + math.log(s_val)
+            d_lpn_dtt = -1.5 * inv_tt + 0.5 * inv_tt * inv_tt * (s_u3 / s_val)
+            d_lpn_dw = s_dw / s_val
+        else:
+            m_l = -0.5 * pi2 * tt
+            l_val = 0.0
+            l_dtt = 0.0
+            l_dw = 0.0
+            for k in range(1, k_large + 1):
+                kpi = k * pi
+                kpi2 = kpi * kpi
+                delta_exp = -0.5 * (k * k - 1.0) * pi2 * tt
+                ek = math.exp(delta_exp)
+                sk = math.sin(kpi * w)
+                ck = math.cos(kpi * w)
+                term = k * ek * sk
+                l_val += term
+                l_dtt -= 0.5 * kpi2 * term
+                l_dw += k * kpi * ek * ck
+            if l_val <= 0.0 or not math.isfinite(l_val):
+                total_lp += log_lapse_term
+                g_lapse[u] += 1.0 / eps
+                continue
+            lp_norm = _LOG_PI + m_l + math.log(l_val)
+            d_lpn_dtt = l_dtt / l_val
+            d_lpn_dw = l_dw / l_val
+
+        trial_lp = lp_pre + lp_norm
+        if not (math.isfinite(trial_lp) and math.isfinite(d_lpn_dtt) and math.isfinite(d_lpn_dw)):
+            total_lp += log_lapse_term
+            g_lapse[u] += 1.0 / eps
+            continue
+
+        lw = log_1m_eps + trial_lp
+        m_mix = max(lw, log_lapse_term)
+        mixed_lp = m_mix + math.log(math.exp(lw - m_mix) + math.exp(log_lapse_term - m_mix))
+        w_scale = math.exp(lw - mixed_lp)
+        w_lapse = 1.0 - w_scale
+        total_lp += mixed_lp
+
+        g_alpha[u] += w_scale * (dlp_da_pre + d_lpn_dtt * (-2.0 * tt * inv_a))
+        g_beta[u] += w_scale * ((dlp_dw_pre + d_lpn_dw) * sign_w)
+        g_tau[u] += w_scale * (dlp_dtau_pre + d_lpn_dtt * (-inv_a2))
+        g_delta[u] += w_scale * (dlp_dv * sign_v)
+        g_lapse[u] += (w_lapse / eps) - (w_scale / (1.0 - eps))
+
+    return total_lp, g_alpha, g_beta, g_tau, g_delta, g_lapse
+
+
+class _WienerUQLapseGradOp(Op):
+    __props__ = ("k_small", "k_large", "lapse_rt_max")
+
+    def __init__(self, k_small: int = 4, k_large: int = 6, lapse_rt_max: float = 10.0) -> None:
+        self.k_small = int(k_small)
+        self.k_large = int(k_large)
+        self.lapse_rt_max = float(lapse_rt_max)
+
+    def make_node(self, alpha_uq, beta_uq, tau_uq, delta_uq, lapse_uq, rt_obs, resp_upper, uq_index, gz):
+        inputs = [
+            pt.as_tensor_variable(alpha_uq, dtype="float64"),
+            pt.as_tensor_variable(beta_uq, dtype="float64"),
+            pt.as_tensor_variable(tau_uq, dtype="float64"),
+            pt.as_tensor_variable(delta_uq, dtype="float64"),
+            pt.as_tensor_variable(lapse_uq, dtype="float64"),
+            pt.as_tensor_variable(rt_obs, dtype="float64"),
+            pt.as_tensor_variable(resp_upper, dtype="bool"),
+            pt.as_tensor_variable(uq_index, dtype="int64"),
+            pt.as_tensor_variable(gz, dtype="float64"),
+        ]
+        outputs = [inp.type() for inp in inputs[:5]]
+        return Apply(self, inputs, outputs)
+
+    def perform(self, node, inputs, outputs) -> None:
+        a, b, tau, d, eps, rt_obs, resp_upper, uq_index, gz = inputs
+        _, ga, gb, gt, gd, ge = _wiener_uq_lapse_logp_and_grads_numba(
+            a, b, tau, d, eps, rt_obs, resp_upper, uq_index, self.k_small, self.k_large, self.lapse_rt_max
+        )
+        scale = float(gz)
+        outputs[0][0] = ga * scale
+        outputs[1][0] = gb * scale
+        outputs[2][0] = gt * scale
+        outputs[3][0] = gd * scale
+        outputs[4][0] = ge * scale
+
+
+class WienerUQLapseLogpOp(Op):
+    """Fused Numba Wiener FPT + learnable per-cell uniform lapse Op for PyMC 6 + nutpie."""
+
+    __props__ = ("k_small", "k_large", "lapse_rt_max")
+
+    def __init__(self, k_small: int = 4, k_large: int = 6, lapse_rt_max: float = 10.0) -> None:
+        self.k_small = int(k_small)
+        self.k_large = int(k_large)
+        self.lapse_rt_max = float(lapse_rt_max)
+        if self.lapse_rt_max <= 0.0:
+            raise ValueError("lapse_rt_max must be strictly positive.")
+        self._grad_op = _WienerUQLapseGradOp(self.k_small, self.k_large, self.lapse_rt_max)
+
+    def make_node(self, alpha_uq, beta_uq, tau_uq, delta_uq, lapse_uq, rt_obs, resp_upper, uq_index):
+        inputs = [
+            pt.as_tensor_variable(alpha_uq, dtype="float64"),
+            pt.as_tensor_variable(beta_uq, dtype="float64"),
+            pt.as_tensor_variable(tau_uq, dtype="float64"),
+            pt.as_tensor_variable(delta_uq, dtype="float64"),
+            pt.as_tensor_variable(lapse_uq, dtype="float64"),
+            pt.as_tensor_variable(rt_obs, dtype="float64"),
+            pt.as_tensor_variable(resp_upper, dtype="bool"),
+            pt.as_tensor_variable(uq_index, dtype="int64"),
+        ]
+        outputs = [pt.dscalar().type()]
+        return Apply(self, inputs, outputs)
+
+    def perform(self, node, inputs, outputs) -> None:
+        a, b, tau, d, eps, rt_obs, resp_upper, uq_index = inputs
+        lp, _, _, _, _, _ = _wiener_uq_lapse_logp_and_grads_numba(
+            a, b, tau, d, eps, rt_obs, resp_upper, uq_index, self.k_small, self.k_large, self.lapse_rt_max
+        )
+        outputs[0][0] = np.asarray(lp, dtype=np.float64)
+
+    def connection_pattern(self, node):
+        return [[True], [True], [True], [True], [True], [False], [False], [False]]
+
+    def pullback(self, inputs, outputs, output_grads):
+        a, b, tau, d, eps, rt_obs, resp_upper, uq_index = inputs
+        ga, gb, gt, gd, ge = self._grad_op(a, b, tau, d, eps, rt_obs, resp_upper, uq_index, output_grads[0])
+        disc = DisconnectedType()()
+        return [ga, gb, gt, gd, ge, disc, disc, disc]
+
+
+@numba_funcify.register(WienerUQLapseLogpOp)
+def _numba_funcify_wiener_uq_lapse_logp(op: WienerUQLapseLogpOp, **kwargs):
+    k_small, k_large, lapse_rt_max = op.k_small, op.k_large, op.lapse_rt_max
+
+    @numba.njit
+    def fn(a, b, tau, d, eps, rt_obs, resp_upper, uq_index):
+        lp, _, _, _, _, _ = _wiener_uq_lapse_logp_and_grads_numba(
+            a, b, tau, d, eps, rt_obs, resp_upper, uq_index, k_small, k_large, lapse_rt_max
+        )
+        out = np.empty((), dtype=np.float64)
+        out[()] = lp
+        return out
+
+    return fn
+
+
+@numba_funcify.register(_WienerUQLapseGradOp)
+def _numba_funcify_wiener_uq_lapse_grad(op: _WienerUQLapseGradOp, **kwargs):
+    k_small, k_large, lapse_rt_max = op.k_small, op.k_large, op.lapse_rt_max
+
+    @numba.njit
+    def fn(a, b, tau, d, eps, rt_obs, resp_upper, uq_index, gz):
+        _, ga, gb, gt, gd, ge = _wiener_uq_lapse_logp_and_grads_numba(
+            a, b, tau, d, eps, rt_obs, resp_upper, uq_index, k_small, k_large, lapse_rt_max
+        )
+        scale = gz.item()
+        return ga * scale, gb * scale, gt * scale, gd * scale, ge * scale
+
+    return fn
