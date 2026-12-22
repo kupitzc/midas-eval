@@ -92,6 +92,20 @@ def audit_stage4_geometry() -> dict[str, Any]:
             names.append(f"log_{key}")
         mat = np.column_stack(cols)
         global_sum = _condition_number_summary(mat, names)
+        n_chains_npz = int(z["log_alpha"].shape[0])
+        per_chain_kcorr: list[float] = []
+        for ch in range(n_chains_npz):
+            ch_cols: list[np.ndarray] = []
+            for key in ("log_alpha", "logit_beta", "delta", "mu_eta_tau", "logit_lapse"):
+                arr = z[key]
+                for c in range(arr.shape[2]):
+                    ch_cols.append(arr[ch, :, c])
+            for key in ("sd_tau_p", "sd_alpha_p", "sd_delta_p"):
+                ch_cols.append(np.log(np.maximum(z[key][ch, :], 1e-12)))
+            ch_sum = _condition_number_summary(np.column_stack(ch_cols), names)
+            per_chain_kcorr.append(round(ch_sum["kappa_corr"], 2))
+        global_sum["per_chain_kappa_corr"] = per_chain_kcorr
+        global_sum["kappa_corr_chain_range"] = [min(per_chain_kcorr), max(per_chain_kcorr)]
 
         per_cond: list[dict[str, Any]] = []
         for c in range(8):
@@ -185,7 +199,7 @@ class AffineWienerOracle:
             shift = np.zeros(self.dim)
         else:
             Q, _ = np.linalg.qr(rng.standard_normal((self.dim, self.dim)))
-            scales = np.geomspace(1.0 / math.sqrt(kappa), math.sqrt(kappa), self.dim)
+            scales = rng.permutation(np.geomspace(1.0 / math.sqrt(kappa), math.sqrt(kappa), self.dim))
             shift = rng.normal(0.0, 0.5, size=self.dim)
         self.A = Q @ np.diag(scales)
         self.A_inv = np.diag(1.0 / scales) @ Q.T
@@ -256,15 +270,17 @@ def _run_diag_mala(
     rng: np.random.Generator,
     n_chains: int = 4,
     *,
-    init_u: np.ndarray | None = None,
+    init_z: np.ndarray | None = None,
 ) -> np.ndarray:
     """APIN starter_sampler-style diagonally preconditioned MALA."""
     d = oracle.dim
     oracle.evals = 0
-    if init_u is None:
+    if init_z is None:
         x = rng.normal(0.0, 0.3, size=(n_chains, d))
     else:
-        x = init_u + rng.normal(0.0, 0.15, size=(n_chains, d))
+        # Jitter in z-space before applying A so kappa does not amplify log_alpha noise by sqrt(kappa).
+        z_start = init_z + rng.normal(0.0, 0.15, size=(n_chains, d))
+        x = z_start @ oracle.A.T + oracle.shift[None, :]
     lp = np.empty(n_chains)
     g = np.empty((n_chains, d))
     for c in range(n_chains):
@@ -327,17 +343,18 @@ def _run_hmc(
     n_chains: int = 4,
     L: int = 8,
     warm_frac: float = 0.50,
-    init_u: np.ndarray | None = None,
+    init_z: np.ndarray | None = None,
 ) -> tuple[np.ndarray, float]:
-    """Fixed-trajectory HMC with diagonal or Ledoit-Wolf-regularized dense mass matrix."""
+    """Fixed-trajectory HMC with diagonal or fixed-shrinkage (0.15/0.05) dense mass matrix."""
     d = oracle.dim
     oracle.evals = 0
     M_inv = np.eye(d)
     L_mass = np.eye(d)  # Cholesky(M) so p = L_mass @ z has Cov(p) = M
-    if init_u is None:
+    if init_z is None:
         q = rng.normal(0.0, 0.3, size=(n_chains, d))
     else:
-        q = init_u + rng.normal(0.0, 0.15, size=(n_chains, d))
+        z_start = init_z + rng.normal(0.0, 0.15, size=(n_chains, d))
+        q = z_start @ oracle.A.T + oracle.shift[None, :]
     lp = np.empty(n_chains)
     g = np.empty((n_chains, d))
     for c in range(n_chains):
@@ -430,7 +447,7 @@ def _eval_against_split_ref(draws_z: np.ndarray, ref_a: np.ndarray, ref_b: np.nd
             max(abs(float(np.mean(ref[:, j] <= q95_hat[j])) - 0.95) for j in range(4)),
         )
     )
-    # Split-reference unbiased MSE estimate across 8 standardized moments (4 means + 4 centered squares)
+    # Split-reference unbiased MSE estimate across 8 standardized moments (4 linear + 4 bounded tanh(z^2))
     def _feats(X: np.ndarray) -> np.ndarray:
         z = (X - mu_ref[None, :]) / np.maximum(sd_ref[None, :], 1e-9)
         return np.concatenate([z, np.tanh(z * z)], axis=1)
@@ -448,7 +465,7 @@ def _eval_against_split_ref(draws_z: np.ndarray, ref_a: np.ndarray, ref_b: np.nd
         "max_tail_q_err": round(tail_err, 4),
         "min_split_ref_ess": round(float(np.min(ess_f)), 1),
         "median_split_ref_ess": round(float(np.median(ess_f)), 1),
-        "open_accuracy_bits": round(-math.log10(min(1e6, max(worst_err, 1e-6))), 3),
+        "open_accuracy_digits": round(-math.log10(min(1e6, max(worst_err, 1e-6))), 3),
         "q05_ref_0": float(q05_ref[0]),
         "q95_ref_0": float(q95_ref[0]),
     }
@@ -478,15 +495,15 @@ def _plot_summary(geom: dict[str, Any], df_bench: pd.DataFrame) -> Path:
     labels = {"diag_mala": "diag-MALA (starter)", "diag_hmc": "diag-HMC (L=8)", "dense_hmc": "dense-HMC (L=8)"}
     kappas = sorted(df_bench["kappa"].unique())
     for method in ("diag_mala", "diag_hmc", "dense_hmc"):
-        sub = df_bench[df_bench["method"] == method].groupby("kappa")["open_accuracy_bits"].agg(["median", "min", "max"])
+        sub = df_bench[df_bench["method"] == method].groupby("kappa")["open_accuracy_digits"].agg(["median", "min", "max"])
         ax2.plot(kappas, sub["median"].values, marker="o", lw=2.0, color=palette[method], label=labels[method])
         ax2.fill_between(kappas, sub["min"].values, sub["max"].values, color=palette[method], alpha=0.14)
     ax2.set_xscale("log")
     ax2.set_xticks(kappas)
     ax2.set_xticklabels([f"kappa={int(k)}" for k in kappas])
     ax2.axhline(0.0, color=INK_BLACK, ls="--", lw=0.9, alpha=0.7)
-    ax2.set_ylabel("APIN open_accuracy_bits (higher better)")
-    ax2.set_title("Affine-twist Wiener+lapse (24K evals)")
+    ax2.set_ylabel("APIN-style -log10(err) digits (higher better)")
+    ax2.set_title("Affine-twist Wiener+lapse (24K evals, z-jitter)")
     ax2.legend(frameon=False, fontsize=8)
     ax2.grid(alpha=0.25)
 
@@ -507,7 +524,7 @@ def main() -> int:
         g = geom[name]["global_43d"]
         worst_c = max(geom[name]["per_condition_5d"], key=lambda r: r["kappa_corr"])
         print(
-            f"  {name}: kappa_cov={g['kappa_cov']:.1f}, kappa_corr={g['kappa_corr']:.1f}, "
+            f"  {name}: kappa_corr={g['kappa_corr']:.1f} (chains {g['kappa_corr_chain_range']}), "
             f"worst_5d=c{worst_c['cond_id']} (kappa_corr={worst_c['kappa_corr']}), "
             f"top_pair={g['top_pairs'][0]}"
         )
@@ -518,36 +535,36 @@ def main() -> int:
     # Whoopsie-safe init (lapse near 0, moderate boundary a) for Regime 1 geometry benchmark.
     safe_z0 = np.array([math.log(3.5), 0.0, 0.0, -5.0], dtype=np.float64)
 
-    # Build gold-standard reference in z-space using long dense HMC (kappa=1, lapse-safe init).
+    # Build gold-standard reference in z-space using 8 independent single-chain dense HMC runs.
     ref_oracle = AffineWienerOracle(data, kappa=1.0, seed=101)
     ref_chains: list[np.ndarray] = []
-    for ch_seed in range(4):
+    for ch_seed in range(8):
         draws, _acc = _run_hmc(
             ref_oracle,
-            max_evals=48_000,
+            max_evals=24_000,
             rng=np.random.default_rng(700 + ch_seed),
             dense=True,
-            n_chains=2,
+            n_chains=1,
             L=10,
-            init_u=safe_z0,
+            init_z=safe_z0,
         )
         ref_chains.append(draws)
     min_len = min(len(c) for c in ref_chains)
-    ref_arr = np.stack([c[:min_len] for c in ref_chains], axis=0)  # (4, N, 4)
+    ref_arr = np.stack([c[:min_len] for c in ref_chains], axis=0)  # (8, N, 4)
     rhat = _split_rhat(ref_arr)
-    ref_flat_a = ref_arr[:2].reshape(-1, 4)
-    ref_flat_b = ref_arr[2:].reshape(-1, 4)
+    ref_flat_a = ref_arr[:4].reshape(-1, 4)
+    ref_flat_b = ref_arr[4:].reshape(-1, 4)
     ref_lp_mean, _ = ref_oracle.log_density_gradient(ref_arr.reshape(-1, 4).mean(axis=0))
     print(f"  Reference: shape={ref_arr.shape}, max_rhat={float(np.max(rhat)):.4f}, lp(mean)={ref_lp_mean:.2f}, z_mean={np.round(ref_arr.reshape(-1,4).mean(axis=0), 3)}")
 
-    # Regime 2: Cold-start lapse-trap check (uninformed init u~N(0,0.3) at kappa=1).
+    # Regime 2: Cold-start lapse-trap check (uninformed init u~N(0,0.3) begins near trap region a~1, eps~0.5).
     trap_hits = 0
     trap_chains = 0
-    trap_lp_vals: list[float] = []
+    trap_end_lps: list[float] = []
+    all_end_lps: list[float] = []
     for rep in range(3):
         to = AffineWienerOracle(data, kappa=1.0, seed=500 + rep)
-        td, _ = _run_hmc(to, max_evals=16_000, rng=np.random.default_rng(800 + rep), dense=True, n_chains=4, init_u=None)
-        # Inspect final 50 draws per chain (chains are concatenated contiguously)
+        td, _ = _run_hmc(to, max_evals=16_000, rng=np.random.default_rng(800 + rep), dense=True, n_chains=4, init_z=None)
         ch_len = max(len(td) // 4, 1)
         for c in range(4):
             ch_tail = td[c * ch_len : (c + 1) * ch_len][-50:]
@@ -556,30 +573,33 @@ def main() -> int:
             z_end = ch_tail.mean(axis=0)
             lp_end, _ = to.log_density_gradient(z_end)
             trap_chains += 1
-            trap_lp_vals.append(float(lp_end))
+            all_end_lps.append(round(float(lp_end), 2))
             if z_end[0] < 0.5 and z_end[3] > -1.0:
                 trap_hits += 1
-    print(f"  Cold-start lapse-trap rate (a<1.65, eps>0.27): {trap_hits}/{trap_chains} chains (min_lp={min(trap_lp_vals):.1f}, max_lp={max(trap_lp_vals):.1f})")
+                trap_end_lps.append(round(float(lp_end), 2))
+    print(f"  Cold-start lapse-trap rate (a<1.65, eps>0.27): {trap_hits}/{trap_chains} chains (trapped_lps={trap_end_lps})")
 
     rows: list[dict[str, Any]] = []
     max_evals = 24_000
+    n_reps = 6
+    method_seed_offset = {"diag_mala": 100, "diag_hmc": 200, "dense_hmc": 300}
     for kappa in (1.0, 10.0, 100.0):
-        for rep in range(3):
+        for rep in range(n_reps):
             twist_seed = int(1000 * kappa + rep)
             for method in ("diag_mala", "diag_hmc", "dense_hmc"):
                 oracle = AffineWienerOracle(data, kappa=kappa, seed=twist_seed)
-                init_u = oracle.A @ safe_z0 + oracle.shift
-                rng = np.random.default_rng(9000 + twist_seed)
+                rng = np.random.default_rng(9000 + twist_seed + method_seed_offset[method])
                 ts = time.perf_counter()
                 if method == "diag_mala":
-                    u_draws = _run_diag_mala(oracle, max_evals=max_evals, rng=rng, init_u=init_u)
+                    u_draws = _run_diag_mala(oracle, max_evals=max_evals, rng=rng, init_z=safe_z0)
                     acc_rate = float("nan")
                 elif method == "diag_hmc":
-                    u_draws, acc_rate = _run_hmc(oracle, max_evals=max_evals, rng=rng, dense=False, init_u=init_u)
+                    u_draws, acc_rate = _run_hmc(oracle, max_evals=max_evals, rng=rng, dense=False, init_z=safe_z0)
                 else:
-                    u_draws, acc_rate = _run_hmc(oracle, max_evals=max_evals, rng=rng, dense=True, init_u=init_u)
+                    u_draws, acc_rate = _run_hmc(oracle, max_evals=max_evals, rng=rng, dense=True, init_z=safe_z0)
                 elapsed = time.perf_counter() - ts
                 z_draws = oracle.u_to_z(u_draws)
+                trapped_flag = bool(z_draws[:, 0].min() < 0.5 and z_draws[:, 3].max() > -1.0)
                 metrics = _eval_against_split_ref(z_draws, ref_flat_a, ref_flat_b)
                 rows.append(
                     {
@@ -588,6 +608,7 @@ def main() -> int:
                         "method": method,
                         "evals": oracle.evals,
                         "n_draws": len(z_draws),
+                        "trapped": trapped_flag,
                         "accept_rate": None if math.isnan(acc_rate) else round(acc_rate, 3),
                         "elapsed_s": round(elapsed, 3),
                         **{k: v for k, v in metrics.items() if not k.startswith("q05_ref") and not k.startswith("q95_ref")},
@@ -606,18 +627,25 @@ def main() -> int:
         "cold_start_lapse_trap": {
             "trapped_chains": trap_hits,
             "total_chains": trap_chains,
-            "min_end_lp": round(min(trap_lp_vals), 2),
-            "max_end_lp": round(max(trap_lp_vals), 2),
+            "trapped_end_lps": trap_end_lps,
+            "min_end_lp": min(all_end_lps),
+            "max_end_lp": max(all_end_lps),
         },
         "synthetic_stops": len(data.rt_obs),
         "synthetic_censored": int(data.cens_count[0]),
         "budget_evals": max_evals,
+        "n_reps": n_reps,
         "stage4_geometry": geom,
         "bench_median_by_kappa_method": (
-            df.groupby(["kappa", "method"])[
-                ["max_std_mean_err", "max_log_sd_err", "max_tail_q_err", "min_split_ref_ess", "open_accuracy_bits"]
-            ]
-            .median()
+            df.groupby(["kappa", "method"])
+            .agg(
+                trapped_runs=("trapped", "sum"),
+                max_std_mean_err=("max_std_mean_err", "median"),
+                max_log_sd_err=("max_log_sd_err", "median"),
+                max_tail_q_err=("max_tail_q_err", "median"),
+                min_split_ref_ess=("min_split_ref_ess", "median"),
+                open_accuracy_digits=("open_accuracy_digits", "median"),
+            )
             .reset_index()
             .to_dict(orient="records")
         ),
@@ -625,7 +653,18 @@ def main() -> int:
     }
     (OUT_DIR / "apin_affine_stress_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print("=== BENCH MEDIAN BY (KAPPA, METHOD) ===")
-    print(df.groupby(["kappa", "method"])[["max_std_mean_err", "max_log_sd_err", "max_tail_q_err", "min_split_ref_ess", "open_accuracy_bits"]].median().to_string())
+    print(
+        df.groupby(["kappa", "method"])
+        .agg(
+            trapped=("trapped", "sum"),
+            max_std_mean_err=("max_std_mean_err", "median"),
+            max_log_sd_err=("max_log_sd_err", "median"),
+            max_tail_q_err=("max_tail_q_err", "median"),
+            min_split_ref_ess=("min_split_ref_ess", "median"),
+            open_accuracy_digits=("open_accuracy_digits", "median"),
+        )
+        .to_string()
+    )
     print(f"DONE in {summary['elapsed_s']}s -> {OUT_DIR}")
     return 0
 
