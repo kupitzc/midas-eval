@@ -197,3 +197,115 @@ def test_give_up_task_effects_enter_the_budget_probability():
     zero = p(jnp.zeros(10))
     early = p(jnp.full(10, -2.0))  # every task gives up much earlier on average
     assert np.all(early < zero - 0.05)
+
+
+# --------------------------------------------------------------- review fixes (Dec 2026)
+
+
+def _trace(m, f, params):
+    return handlers.trace(handlers.substitute(handlers.seed(m, 0), params)).get_trace(f)
+
+
+_TTS_PARAMS = {
+    "alpha": 0.3, "sigma": 0.7, "sigma_model": 0.5, "z_model": jnp.array([0.1, -0.2, 0.4, 0.0]),
+    "sigma_task": 0.4, "z_task": jnp.linspace(-1, 1, 10),
+}
+
+
+def test_never_solves_likelihood_is_exact():
+    """Success: log(1-p) + log pdf. Censored: log(p + (1-p) S(t))."""
+    f = _tte()
+    m = time_to_success_lognormal(never_solves=True)
+    params = {**_TTS_PARAMS, "alpha_never_solves": -0.5, "sigma_never_solves_model": 0.3,
+              "z_never_solves_model": jnp.array([1.0, -1.0, 0.0, 0.5]),
+              "sigma_never_solves_task": 0.2, "z_never_solves_task": jnp.linspace(-1, 1, 10)}
+    tr = _trace(m, f, params)
+    got = float(tr["obs"]["fn"].log_prob(tr["obs"]["value"]).sum())
+
+    mi, ti = np.asarray(f["model_index"]), np.asarray(f["task_index"])
+    mu = 0.3 + 0.5 * np.asarray(params["z_model"])[mi] + 0.4 * np.asarray(params["z_task"])[ti]
+    loc, sd = 10.0 + mu, 0.7
+    logit = -0.5 + 0.3 * np.asarray(params["z_never_solves_model"])[mi] + 0.2 * np.asarray(params["z_never_solves_task"])[ti]
+    p = 1 / (1 + np.exp(-logit))
+    y = np.log(np.asarray(f["obs"]))
+    cens = np.asarray(f["censored"]).astype(bool)
+    want = np.where(
+        cens,
+        np.log(p + (1 - p) * stats.norm.sf(y, loc, sd)),
+        np.log1p(-p) + stats.norm.logpdf(y, loc, sd) - y,
+    ).sum()
+    assert got == pytest.approx(float(want), rel=1e-4)
+
+
+def test_never_solves_caps_success_far_past_the_limit():
+    f = _tte()
+    big = [1e3 * np.exp(10.0), 1e6 * np.exp(10.0)]  # far beyond any observed time
+    params = {**_TTS_PARAMS, "alpha_never_solves": 0.0, "sigma_never_solves_model": 0.01,
+              "z_never_solves_model": jnp.zeros(4), "sigma_never_solves_task": 0.01, "z_never_solves_task": jnp.zeros(10)}
+    import warnings
+
+    with warnings.catch_warnings(record=True) as rec:  # no "beyond the largest limit" warning here
+        warnings.simplefilter("always")
+        tr = _trace(time_to_success_lognormal(budgets=big, never_solves=True), f, params)
+    assert not any("beyond the largest limit" in str(w.message) for w in rec)
+    p = np.asarray(tr["p_success_by_budget"]["value"])
+    assert np.allclose(p, 0.5, atol=0.01)  # levels off at 1 - p_never
+    assert np.allclose(np.asarray(tr["p_never_solves"]["value"]), 0.5, atol=0.01)
+
+    with pytest.warns(UserWarning, match="beyond the largest limit"):
+        tr0 = _trace(time_to_success_lognormal(budgets=big), f, _TTS_PARAMS)
+    assert np.all(np.asarray(tr0["p_success_by_budget"]["value"]) > 0.99)
+
+
+def test_never_solves_prior_draws_mark_never_with_sentinel():
+    from hibayes_midas.models import NEVER_SOLVES_DRAW
+
+    f = _tte()
+    m = time_to_success_lognormal(never_solves=True, budgets=[1e5])
+    d = _prior(m, {**f, "obs": None}, ["obs", "p_never_solves", "p_success_by_budget_at_average_task"])
+    obs = np.asarray(d["obs"])
+    assert np.all(obs > 0)
+    assert np.any(obs == NEVER_SOLVES_DRAW) and np.any(obs < NEVER_SOLVES_DRAW)
+    _, dims = m.coords_and_dims({"model": list("abcd"), "task": list("0123456789")}, {})
+    assert dims["p_never_solves"] == ["model"]
+    assert dims["never_solves_task_effects"] == ["task"]
+
+
+def test_give_up_depends_on_task_by_default():
+    f = _tte(competing=True)
+    d = _prior(time_to_success_lognormal(competing=True), {**f, "obs": None}, ["give_up_task_effects", "give_up_model_effects"])
+    assert d["give_up_task_effects"].shape == (7, 10)
+    m = time_to_success_lognormal(competing=True, give_up_factors=["model"])
+    d1 = Predictive(m, num_samples=3)(RNG, {**f, "obs": None})
+    assert "give_up_task_effects" not in d1
+    _, dims = time_to_success_lognormal(competing=True).coords_and_dims({"model": list("abcd"), "task": list("0123456789")}, {})
+    assert dims["give_up_task_effects"] == ["task"]
+
+
+@pytest.mark.parametrize("competing", [False, True])
+def test_budget_summary_is_average_over_tasks(competing):
+    """p_success_by_budget = mean over tasks of per-task probabilities; the other summary is at the average task."""
+    f = _tte(competing=competing)
+    budget = float(np.exp(10.0))
+    params = dict(_TTS_PARAMS, sigma_task=1.5)
+    if competing:
+        params |= {"alpha_give_up": 0.5, "sigma_give_up": 0.6, "sigma_give_up_model": 0.3,
+                   "z_give_up_model": jnp.array([0.2, 0.0, -0.3, 0.1]),
+                   "sigma_give_up_task": 0.5, "z_give_up_task": jnp.linspace(1, -1, 10)}
+    tr = _trace(time_to_success_lognormal(budgets=[budget], competing=competing), f, params)
+    got = np.asarray(tr["p_success_by_budget"]["value"])[:, 0]
+    at_avg = np.asarray(tr["p_success_by_budget_at_average_task"]["value"])[:, 0]
+
+    a = 0.5 * np.asarray(params["z_model"])
+    t = 1.5 * np.asarray(params["z_task"])
+    loc_s = 10.0 + 0.3 + a[:, None] + t[None, :]
+    if competing:
+        ga = 0.3 * np.asarray(params["z_give_up_model"])
+        gt = 0.5 * np.asarray(params["z_give_up_task"])
+        loc_g = 10.0 + 0.5 + ga[:, None] + gt[None, :]
+        per_task = np.asarray(cumulative_incidence(jnp.log(budget), jnp.asarray(loc_s), 0.7, jnp.asarray(loc_g), 0.6))
+    else:
+        per_task = stats.norm.cdf((np.log(budget) - loc_s) / 0.7)
+    assert got == pytest.approx(per_task.mean(axis=1), abs=1e-4)
+    # with widely spread tasks the two summaries differ by more than rounding
+    assert np.max(np.abs(got - at_avg)) > 0.01

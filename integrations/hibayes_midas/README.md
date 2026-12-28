@@ -19,7 +19,7 @@ Status: first pass (v0.1.0), built against HiBayES 1.0.4 / NumPyro 0.22 / Inspec
 | process | `audit_design_connectedness` | Pre-fit gate: are `model x task` (or any pair) one connected graph? `warn`, `raise` or `keep_largest`. |
 | check (before fit) | `design_connectedness` | The same check on the exact index features each model will see. |
 | model | `crossed_irt_binomial` | Crossed ability x difficulty (Rasch-type) model, optional task-family nesting and an additive condition (scaffold) shift. The midas-eval sparse-eval model. |
-| model | `time_to_success_lognormal` | Hierarchical log-normal AFT for compute-to-success with right-censoring. Optional competing give-up hazard and `p_success_by_budget` [model x budget]. |
+| model | `time_to_success_lognormal` | Hierarchical log-normal AFT for compute-to-success with right-censoring. Optional competing give-up hazard (model and task by default), optional `never_solves` share, and `p_success_by_budget` [model x budget] as average success across tasks (`p_success_by_budget_at_average_task` for one average task). |
 | model | `censored_lognormal_compute` | Compute per attempt, with limit stops censored. |
 | model | `joint_accuracy_censored_compute` | Accuracy IRT plus censored compute, with per-model traits coupled by an LKJ correlation. |
 | communicate | `run_outcome_table` | Outcome shares per model, and how much "failure" is limit stops. |

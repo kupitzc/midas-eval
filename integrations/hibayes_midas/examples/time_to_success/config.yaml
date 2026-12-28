@@ -36,6 +36,13 @@ model:
         fit: {seed: 0}   # HiBayES defaults: 2000 draws, 1000 warmup, 4 chains
     - name: time_to_success_lognormal
       config:
+        tag: competing_never_solves
+        competing: true
+        never_solves: true
+        budgets: [30000, 60000, 100000, 150000]
+        fit: {seed: 0}
+    - name: time_to_success_lognormal
+      config:
         tag: censor_early_stops
         competing: false
         budgets: [30000, 60000, 100000, 150000]

@@ -39,26 +39,44 @@ def run_outcome_table(group_by: str = "model", outcome_column: str = "run_outcom
     return run
 
 
+_BUDGET_SUMMARIES = {
+    "p_success_by_budget": "average over tasks",
+    "p_success_by_budget_at_average_task": "at the average task",
+}
+
+
 @communicate
 def success_within_budget_table(interval: float = 0.9, best_model: bool = False):
-    """Posterior P(success within budget) per model and budget, from ``time_to_success_lognormal`` fits."""
+    """Posterior P(success within budget) per model and budget, from ``time_to_success_lognormal`` fits.
+
+    One row per model, budget and summary. ``summary`` says which quantity the
+    row is: ``average over tasks`` (average success across the tasks in the
+    data) or ``at the average task`` (success for one task at the mean fitted
+    task effect). Intervals are central posterior credible intervals.
+    """
 
     def run(state: AnalysisState, display: Display | None = None) -> tuple[AnalysisState, CommunicateResult]:
         made = False
         tail = (1 - interval) / 2
+        lo_name, hi_name = f"q{tail:.3f}", f"q{1 - tail:.3f}"
         for m in state.models:
             idata = m.inference_data
             if not m.is_fitted or idata is None or "p_success_by_budget" not in idata.posterior:
                 continue
-            da = idata.posterior["p_success_by_budget"]
-            stacked = da.stack(draw_all=("chain", "draw"))
-            dims = [d for d in da.dims if d not in ("chain", "draw")]
-            mean = stacked.mean("draw_all").to_dataframe(name="mean")
-            lo = stacked.quantile(tail, dim="draw_all").to_dataframe(name=f"q{tail:.3f}")
-            hi = stacked.quantile(1 - tail, dim="draw_all").to_dataframe(name=f"q{1 - tail:.3f}")
-            table = pd.concat([mean["mean"], lo[f"q{tail:.3f}"], hi[f"q{1 - tail:.3f}"]], axis=1)
-            table = table.reset_index()[dims + ["mean", f"q{tail:.3f}", f"q{1 - tail:.3f}"]].round(4)
-            state.add_table(table, f"model_{m.model_name}_success_within_budget")
+            parts = []
+            for var, label in _BUDGET_SUMMARIES.items():
+                if var not in idata.posterior:
+                    continue
+                da = idata.posterior[var]
+                stacked = da.stack(draw_all=("chain", "draw"))
+                dims = [d for d in da.dims if d not in ("chain", "draw")]
+                mean = stacked.mean("draw_all").to_dataframe(name="mean")
+                lo = stacked.quantile(tail, dim="draw_all").to_dataframe(name=lo_name)
+                hi = stacked.quantile(1 - tail, dim="draw_all").to_dataframe(name=hi_name)
+                table = pd.concat([mean["mean"], lo[lo_name], hi[hi_name]], axis=1).reset_index()
+                table.insert(len(dims), "summary", label)
+                parts.append(table[dims + ["summary", "mean", lo_name, hi_name]].round(4))
+            state.add_table(pd.concat(parts, ignore_index=True), f"model_{m.model_name}_success_within_budget")
             made = True
         return state, "pass" if made else "NA"
 

@@ -93,8 +93,9 @@ def test_full_cli_recovers_success_within_budget(tmp_path):
     table = pd.read_csv(next((tmp_path / "out" / "communicate").glob("*success_within_budget.csv")))
     t = SyntheticTruth(**json.loads((logs / "truth.json").read_text()))
     inside = total = 0
+    table = table[table["summary"] == "average over tasks"]
     for b in budgets:
-        tv = t.p_success_by_budget(b, competing=True)
+        tv = t.p_success_by_budget(b, competing=True, over_tasks=True)
         for _, r in table[table.budget == b].iterrows():
             v = tv[t.models.index("synthetic/" + r.model)]
             inside += r["q0.050"] <= v <= r["q0.950"]

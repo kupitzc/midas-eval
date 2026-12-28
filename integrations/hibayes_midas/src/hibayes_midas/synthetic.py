@@ -63,18 +63,27 @@ class SyntheticTruth:
         *,
         competing: bool = True,
         task_length: float | None = None,
+        over_tasks: bool = False,
         n_mc: int = 200_000,
         seed: int = 0,
     ) -> list[float]:
-        """Monte Carlo truth per model at one task length.
+        """Monte Carlo truth per model.
 
-        ``task_length`` defaults to the *sample mean* of the drawn task
-        lengths, matching the fitted models, which report per-model summaries
-        at the mean fitted task effect (the average of the tasks in the data).
+        ``over_tasks=True`` averages success over every drawn task with equal
+        weight, matching the models' ``p_success_by_budget``. Otherwise it is
+        success at one task length: ``task_length`` defaults to the *sample
+        mean* of the drawn task lengths, matching
+        ``p_success_by_budget_at_average_task``.
         ``competing=True`` gives the cumulative incidence P(T_s <= B, T_s < T_g);
         ``competing=False`` gives the net P(T_s <= B), which is what a model that
         censors early stops estimates.
         """
+        if over_tasks:
+            per_task = [
+                self.p_success_by_budget(budget, competing=competing, task_length=L, n_mc=n_mc // 10 or 1, seed=seed + k)
+                for k, L in enumerate(self.length)
+            ]
+            return [float(v) for v in np.mean(np.asarray(per_task), axis=0)]
         rng = np.random.default_rng(seed)
         length = float(np.mean(self.length)) if task_length is None else task_length
         out = []
