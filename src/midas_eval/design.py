@@ -347,6 +347,19 @@ class EntityItemGraphAudit:
     warnings: tuple[str, ...]
 
 
+def _distinct_labels(values: pd.Series) -> pd.Series:
+    """One string label per distinct value, keeping e.g. ``1`` and ``"1"`` apart.
+
+    Labels are ``str(value)``; if two distinct values would print the same,
+    every label uses ``repr`` instead, so no two levels merge.
+    """
+    codes, uniques = pd.factorize(values, sort=False)
+    labels = [str(v) for v in uniques]
+    if len(set(labels)) < len(labels):
+        labels = [repr(v) for v in uniques]
+    return pd.Series([labels[c] for c in codes], index=values.index, dtype=object)
+
+
 def audit_entity_item_graph(
     df: pd.DataFrame,
     *,
@@ -364,8 +377,10 @@ def audit_entity_item_graph(
         raise ValueError(f"DataFrame must contain both `{entity_col}` and `{item_col}`.")
 
     sub = df[[entity_col, item_col]].dropna()
-    entities = sorted(sub[entity_col].astype(str).unique().tolist())
-    items = sorted(sub[item_col].astype(str).unique().tolist())
+    ent_labels = _distinct_labels(sub[entity_col])
+    item_labels = _distinct_labels(sub[item_col])
+    entities = sorted(ent_labels.unique().tolist())
+    items = sorted(item_labels.unique().tolist())
     if not entities or not items:
         return EntityItemGraphAudit(
             entity_col=entity_col,
@@ -380,7 +395,7 @@ def audit_entity_item_graph(
         )
 
     adj: dict[tuple[str, str], set[tuple[str, str]]] = {}
-    for ent, itm in zip(sub[entity_col].astype(str), sub[item_col].astype(str), strict=True):
+    for ent, itm in zip(ent_labels, item_labels, strict=True):
         u = ("E", ent)
         v = ("I", itm)
         adj.setdefault(u, set()).add(v)

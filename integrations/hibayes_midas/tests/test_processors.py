@@ -102,7 +102,8 @@ def test_audit_raise_and_table():
 
 
 def test_audit_warn_keeps_rows_and_records_table():
-    s = audit_design_connectedness()(_state(_disconnected()))
+    with pytest.warns(UserWarning, match="cannot separate"):
+        s = audit_design_connectedness()(_state(_disconnected()))
     assert len(s.processed_data) == 5
     table = s.communicate["design_connectedness"]
     assert table.loc[0, "components"] == 2 and not table.loc[0, "connected"]
@@ -161,3 +162,70 @@ def test_keep_largest_rechecks_every_pair():
     assert audit_pair(out, "model", "task").is_connected
     assert audit_pair(out, "model", "scaffold").is_connected
     assert "m3" not in set(out["model"])
+
+
+def test_audit_warn_uses_logger_warning_when_display_given():
+    class _Logger:
+        def __init__(self):
+            self.warnings, self.infos = [], []
+
+        def warning(self, msg):
+            self.warnings.append(msg)
+
+        def info(self, msg):
+            self.infos.append(msg)
+
+    class _Display:
+        logger = _Logger()
+
+    display = _Display()
+    audit_design_connectedness()(_state(_disconnected()), display)
+    assert any("cannot separate" in m for m in display.logger.warnings)
+
+
+def test_audit_keeps_number_and_text_levels_apart():
+    # 1 and "1" are different models; merging them would bridge t1 and t2.
+    df = pd.DataFrame({"model": [1, 1, "1", "1"], "task": ["t1", "t1", "t2", "t2"]})
+    s = _state(df)
+    with pytest.raises(ValueError, match="disconnected"):
+        audit_design_connectedness(on_disconnected="raise")(s)
+
+
+def test_audit_checks_training_rows_only():
+    # The only bridge between the a/t1 and b/t2 blocks is a held-out row.
+    df = pd.DataFrame(
+        {
+            "model": ["a", "a", "b", "b", "a"],
+            "task": ["t1", "t1", "t2", "t2", "t2"],
+            "is_test": [False, False, False, False, True],
+        }
+    )
+    audit_design_connectedness(on_disconnected="raise")(_state(df))  # connected with the test row
+    with pytest.raises(ValueError, match="disconnected"):
+        audit_design_connectedness(on_disconnected="raise", test="is_test")(_state(df))
+
+
+def test_keep_largest_with_test_drops_held_out_rows_outside_component():
+    df = pd.DataFrame(
+        {
+            "model": ["a", "a", "a", "b", "c", "a", "c"],
+            "task": ["t1", "t2", "t1", "t2", "t9", "t2", "t9"],
+            "is_test": [False, False, False, False, False, True, True],
+        }
+    )
+    s = audit_design_connectedness(on_disconnected="keep_largest", test="is_test")(_state(df))
+    out = s.processed_data
+    assert set(out["model"]) == {"a", "b"}
+    assert out["is_test"].sum() == 1  # a/t2 held-out row kept, c/t9 dropped
+
+
+def test_audit_missing_test_column_raises():
+    with pytest.raises(ValueError, match="test column"):
+        audit_design_connectedness(test="nope")(_state(_disconnected()))
+
+
+def test_audit_rejects_bad_pairs():
+    with pytest.raises(ValueError, match="two different column names"):
+        audit_design_connectedness(pairs=[["model", "model"]])
+    with pytest.raises(ValueError, match="two different column names"):
+        audit_design_connectedness(pairs=[["model"]])

@@ -16,6 +16,7 @@ feature array lines up with the same rows.
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Literal
 
 import jax.numpy as jnp
@@ -52,6 +53,14 @@ def _matching_limit_mask(df: pd.DataFrame, column: str, limit_types: list[str] |
 def _log(display, msg: str) -> None:
     if display is not None:
         display.logger.info(msg)
+
+
+def _warn(display, msg: str) -> None:
+    """Warn through the display's logger, or as a Python warning when there is no display."""
+    if display is not None:
+        display.logger.warning(msg)
+    else:
+        warnings.warn(msg, UserWarning, stacklevel=3)
 
 
 def _log_frame(t: np.ndarray) -> tuple[float, float]:
@@ -304,32 +313,60 @@ def extract_censored_compute_features(
 def audit_design_connectedness(
     pairs: list[list[str]] | None = None,
     on_disconnected: Literal["warn", "raise", "keep_largest"] = "warn",
+    test: str | None = None,
 ) -> DataProcessor:
     """Check, before any fitting, that each crossed factor pair forms one connected graph.
 
     For every ``[row_factor, col_factor]`` pair (default ``[[model, task]]``)
     this finds the connected components of the incidence graph and stores a
     table ``design_connectedness`` with the verdict per pair, plus a table of
-    component membership per disconnected pair.
+    component membership per disconnected pair. Rows missing either value of
+    a pair are left out of that pair's check.
+
+    ``test``: optional name of a boolean column marking held-out rows. Only
+    the training rows are checked, because held-out rows give the likelihood
+    nothing to connect components with.
 
     ``on_disconnected``:
-      * ``warn``: log and continue.
+      * ``warn``: warn and continue (a logger warning, or a Python
+        ``UserWarning`` when there is no display).
       * ``raise``: stop the analysis. Use this in CI. (HiBayES pre-fit
         checkers only record ``fail`` and carry on, so a hard stop belongs here.)
       * ``keep_largest``: keep only rows in the component with the most
-        observations, applied pair by pair, and log what was dropped.
+        training observations, applied pair by pair, and log what was dropped.
+        A held-out row is kept only if both its levels are in that component.
     """
     pairs = pairs or [["model", "task"]]
     if on_disconnected not in ("warn", "raise", "keep_largest"):
         raise ValueError("on_disconnected must be 'warn', 'raise' or 'keep_largest'")
+    for p in pairs:
+        if not isinstance(p, (list, tuple)) or len(p) != 2 or not all(isinstance(x, str) for x in p) or p[0] == p[1]:
+            raise ValueError(f"audit_design_connectedness: each pair must be two different column names, got {p!r}")
 
     def run(state: AnalysisState, display: ModellingDisplay | None = None) -> AnalysisState:
         df = state.processed_data
         if df is None or len(df) == 0:
             raise ValueError("audit_design_connectedness: no rows to audit")
+
+        def train_mask(frame: pd.DataFrame) -> pd.Series:
+            if test is None:
+                return pd.Series(True, index=frame.index)
+            if test not in frame.columns:
+                raise ValueError(
+                    f"audit_design_connectedness: test column '{test}' not found. "
+                    f"Available columns: {frame.columns.tolist()}"
+                )
+            return ~frame[test].astype(bool)
+
+        def audit(frame: pd.DataFrame, row_f: str, col_f: str):
+            train = frame.loc[train_mask(frame)]
+            if len(train) == 0:
+                raise ValueError("audit_design_connectedness: no training rows to audit")
+            return audit_pair(train, row_f, col_f)
+
         verdicts, problems = [], []
         for row_f, col_f in pairs:
-            rep = audit_pair(df, row_f, col_f)
+            rep = audit(df, row_f, col_f)
             verdicts.append(
                 {
                     "pair": f"{row_f} x {col_f}",
@@ -340,30 +377,33 @@ def audit_design_connectedness(
                     "connected": rep.is_connected,
                 }
             )
-            _log(display, rep.message())
             if rep.is_connected:
+                _log(display, rep.message())
                 continue
             problems.append(rep.message())
             state.add_table(rep.to_frame(), f"design_components_{row_f}_x_{col_f}")
-            if on_disconnected == "keep_largest":
-                mask = largest_component_mask(df, rep)
+            if on_disconnected == "warn":
+                _warn(display, rep.message())
+            elif on_disconnected == "keep_largest":
+                _log(display, rep.message())
+                mask = largest_component_mask(df, rep, train_mask(df))
                 _log(display, f"keep_largest: dropping {int((~mask).sum())} rows outside the largest {row_f} x {col_f} component")
                 df = df.loc[mask].reset_index(drop=True)
         if on_disconnected == "keep_largest" and problems:
             # Dropping rows for one pair can split another; repeat until every pair holds.
             for _ in range(10):
-                broken = [p for p in pairs if not audit_pair(df, *p).is_connected]
+                broken = [p for p in pairs if not audit(df, *p).is_connected]
                 if not broken:
                     break
                 for row_f, col_f in broken:
-                    rep = audit_pair(df, row_f, col_f)
-                    df = df.loc[largest_component_mask(df, rep)].reset_index(drop=True)
+                    rep = audit(df, row_f, col_f)
+                    df = df.loc[largest_component_mask(df, rep, train_mask(df))].reset_index(drop=True)
             else:
                 raise ValueError("keep_largest did not reach a design connected in every pair")
             if len(df) == 0:
                 raise ValueError("keep_largest left no rows")
             for v, (row_f, col_f) in zip(verdicts, pairs):
-                v["connected_after_filter"] = audit_pair(df, row_f, col_f).is_connected
+                v["connected_after_filter"] = audit(df, row_f, col_f).is_connected
         state.add_table(pd.DataFrame(verdicts), "design_connectedness")
         if problems and on_disconnected == "raise":
             raise ValueError("Design is disconnected:\n  " + "\n  ".join(problems))

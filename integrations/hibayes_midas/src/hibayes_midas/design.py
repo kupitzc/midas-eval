@@ -112,21 +112,48 @@ def connected_components_from_codes(
     return labels[:n_rows], labels[n_rows:], len(observed_roots)
 
 
+def _factorize_levels(values: pd.Series) -> tuple[np.ndarray, list[str], list]:
+    """Integer codes for distinct values, keeping e.g. ``1`` and ``"1"`` apart.
+
+    Levels are sorted where the values allow it. Labels are ``str(value)``;
+    if two distinct values would print the same, ``repr`` is used instead so
+    the membership table stays unambiguous.
+    """
+    codes, uniques = pd.factorize(values, sort=False)
+    uniques = list(uniques)
+    try:
+        order = sorted(range(len(uniques)), key=lambda i: uniques[i])
+    except TypeError:  # mixed types that do not compare
+        order = list(range(len(uniques)))
+    remap = np.empty(len(uniques), dtype=np.int64)
+    remap[order] = np.arange(len(uniques))
+    levels = [uniques[i] for i in order]
+    labels = [str(v) for v in levels]
+    if len(set(labels)) < len(labels):
+        labels = [repr(v) for v in levels]
+    return remap[codes], labels, levels
+
+
+def _factorize(values: pd.Series) -> tuple[np.ndarray, list[str]]:
+    codes, labels, _ = _factorize_levels(values)
+    return codes, labels
+
+
 def audit_pair(
     df: pd.DataFrame, row_factor: str, col_factor: str
 ) -> ConnectednessReport:
-    """Connectedness of the ``row_factor`` x ``col_factor`` graph in a data frame."""
+    """Connectedness of the ``row_factor`` x ``col_factor`` graph in a data frame.
+
+    Rows missing either value are left out. Distinct values stay distinct
+    levels even when they print the same (``1`` and ``"1"``).
+    """
     missing = [c for c in (row_factor, col_factor) if c not in df.columns]
     if missing:
         raise ValueError(f"Columns {missing} not in data. Available: {list(df.columns)}")
     sub = df[[row_factor, col_factor]].dropna()
-    row_levels = pd.Index(sorted(sub[row_factor].astype(str).unique()))
-    col_levels = pd.Index(sorted(sub[col_factor].astype(str).unique()))
-    r = row_levels.get_indexer(sub[row_factor].astype(str))
-    c = col_levels.get_indexer(sub[col_factor].astype(str))
-    return audit_codes(
-        r, c, row_factor, col_factor, list(row_levels), list(col_levels)
-    )
+    r, row_levels = _factorize(sub[row_factor])
+    c, col_levels = _factorize(sub[col_factor])
+    return audit_codes(r, c, row_factor, col_factor, row_levels, col_levels)
 
 
 def audit_codes(
@@ -171,9 +198,29 @@ def audit_codes(
     )
 
 
-def largest_component_mask(df: pd.DataFrame, report: ConnectednessReport) -> pd.Series:
-    """Rows of ``df`` that fall inside the component holding the most observations."""
-    comp = df[report.row_factor].astype(str).map(report.row_component)
-    counts = comp.value_counts()
-    keep = counts.idxmax() if len(counts) else -1
-    return comp == keep
+def largest_component_mask(
+    df: pd.DataFrame, report: ConnectednessReport, audited: pd.Series | None = None
+) -> pd.Series:
+    """Rows of ``df`` that fall inside the component holding the most observations.
+
+    ``audited`` marks the rows the report was computed from (default: all
+    rows). Levels are matched the same way ``audit_pair`` built them, so the
+    component is chosen by audited observations; any row, audited or not, is
+    kept only if both its levels sit in that component.
+    """
+    audited = pd.Series(True, index=df.index) if audited is None else audited.astype(bool)
+    pair = df[[report.row_factor, report.col_factor]]
+    base = pair.loc[audited].dropna()
+
+    def component_of(factor: str, table: dict[str, int]) -> np.ndarray:
+        _, labels, levels = _factorize_levels(base[factor])
+        comp = np.array([table[label] for label in labels] + [-1])
+        # Index lookup keeps 1 and "1" apart, like factorize; unseen or missing -> -1.
+        idx = pd.Index(levels, dtype=object).get_indexer(pair[factor].astype(object))
+        return comp[idx]  # idx == -1 picks the trailing -1
+
+    row_comp = pd.Series(component_of(report.row_factor, report.row_component), index=df.index)
+    col_comp = pd.Series(component_of(report.col_factor, report.col_component), index=df.index)
+    counts = row_comp.loc[audited & (row_comp >= 0)].value_counts()
+    keep = counts.idxmax() if len(counts) else -2
+    return (row_comp == keep) & (col_comp == keep)

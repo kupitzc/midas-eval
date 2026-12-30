@@ -46,3 +46,18 @@ def test_audit_pair_and_largest_component():
     # component {c: t8, t9} has 3 rows, {a, b: t1, t2} has 3 rows -> tie broken deterministically
     assert mask.sum() == 3
     assert set(df.loc[mask, "model"]) in ({"c"}, {"a", "b"})
+
+
+def test_audit_pair_keeps_number_and_text_apart():
+    df = pd.DataFrame({"model": [1, "1"], "task": ["t1", "t2"]})
+    rep = audit_pair(df, "model", "task")
+    assert rep.n_rows == 2 and rep.n_components == 2
+    assert set(rep.row_component) == {"1", "'1'"}
+
+
+def test_largest_component_mask_matches_raw_levels():
+    from hibayes_midas.design import largest_component_mask
+
+    df = pd.DataFrame({"model": [1, 1, 1, "1"], "task": ["t1", "t2", "t1", "t3"]})
+    rep = audit_pair(df, "model", "task")
+    assert largest_component_mask(df, rep).tolist() == [True, True, True, False]
