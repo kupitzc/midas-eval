@@ -104,7 +104,7 @@ Notes on specification:
 ### 2.5 Identifiability & Pre-Fit Design Checks
 
 Before sampling, `midas_eval.design.audit_design_overlap()` verifies:
-1. **Connectedness of the model–suite–scaffold bipartite graph:** If a model is tested exclusively on a scaffold or suite shared by no other model, its main effect $`\theta_m`$ is confounded with $`\beta_s`$ or $`\alpha_e`$. The audit flags disconnected components explicitly rather than silently letting priors decide the split.
+1. **Connectedness of the model–suite–scaffold bipartite graph:** If a model is tested exclusively on a scaffold or suite shared by no other model, its main effect $`\theta_m`$ is confounded with $`\beta_s`$ or $`\alpha_e`$. The audit flags disconnected components explicitly rather than silently letting pooling assumptions and priors decide the split.
 2. **Reference/zero-sum constraints:** Scaffold and suite effects use explicit sum-to-zero or reference-level parameterization documented in posterior metadata.
 3. **Censoring and fatal-error audit:** Reports exact counts and proportions of right-censored trials and `fatal_error_from` rows by model and suite.
 

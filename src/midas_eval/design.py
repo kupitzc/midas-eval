@@ -173,8 +173,9 @@ def audit_design_overlap(df: pd.DataFrame, *, require_accuracy: bool = True) -> 
         )
     if not ms_conn:
         warnings.append(
-            "Model-by-suite bipartite graph is DISCONNECTED: some model and suite offsets are "
-            "not jointly identified by data alone (prior-dependent split)."
+            "Model-by-suite bipartite graph is DISCONNECTED: the design cannot separate "
+            "cross-component model and suite differences; the split depends on pooling "
+            "assumptions and priors."
         )
     if not msc_conn:
         warnings.append(
@@ -416,7 +417,8 @@ def audit_entity_item_graph(
         warnings.append(
             f"`{entity_col}` x `{item_col}` bipartite graph is DISCONNECTED into "
             f"{len(comp_entity_counts)} components (entity counts: {comp_entity_counts}); "
-            "between-component contrasts are prior-dependent."
+            "the design cannot separate between-component differences, so those "
+            "contrasts depend on pooling assumptions and priors."
         )
 
     return EntityItemGraphAudit(

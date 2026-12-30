@@ -1,9 +1,11 @@
 """Pre-fit design connectedness: can the data separate the effects we want to estimate?
 
 A crossed design (models x tasks, models x scaffolds, ...) is an incidence graph.
-If that graph splits into several connected components, contrasts *between*
-components are fixed by the priors alone: no amount of data inside each
-component tells you how one component's levels compare with another's.
+If that graph splits into several connected components, then with separate
+additive effects for both factors the observed combinations cannot distinguish
+differences between components from differences in the other factor.
+Estimates across components then depend on modelling assumptions, including
+the pooling structure and priors.
 
 This module is pure numpy/pandas so it can be called from a processor (on the
 data frame) or from a pre-fit checker (on the integer index features).
@@ -55,8 +57,9 @@ class ConnectednessReport:
         )
         return (
             head
-            + f": {parts}. Contrasts between {self.row_factor} levels in different "
-            "components are set by the prior, not the data."
+            + f": {parts}. The design cannot separate cross-component differences in "
+            f"{self.row_factor} and {self.col_factor}. Estimates depend on pooling "
+            "assumptions and priors."
         )
 
     def to_frame(self) -> pd.DataFrame:

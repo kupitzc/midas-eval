@@ -17,7 +17,8 @@ def test_two_components_and_sizes():
     rep = audit_codes(r, c, "model", "task")
     assert not rep.is_connected and rep.n_components == 2
     assert sorted(rep.component_sizes) == [(2, 2), (2, 2)]
-    assert "prior" in rep.message()
+    assert "cannot separate cross-component differences" in rep.message()
+    assert "pooling assumptions and priors" in rep.message()
 
 
 def test_bridge_model_connects():
