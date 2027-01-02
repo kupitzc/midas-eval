@@ -28,6 +28,7 @@ from midas_eval.models.human_ai_wdm import (
 )
 from midas_eval.models.marginalization import (
     CompressedNormalCells,
+    aghq_binary_intercept_marginal_logp_numpy,
     audit_gauss_hermite_accuracy,
     compress_uncensored_lognormal_cells,
     compressed_normal_logp_numpy,
@@ -40,6 +41,7 @@ from midas_eval.models.marginalization import (
     gh_binary_intercept_marginal_logp_pytensor,
     predict_censored_normal_group_marginal_lpd,
     predict_gh_binary_posterior_probs,
+    sample_aghq_binary_group_intercepts_posterior,
     sample_gaussian_group_intercepts_posterior,
 )
 from midas_eval.models.residual_stacking import (
@@ -68,6 +70,7 @@ __all__ = [
     "IndexedOrdinalDesign",
     "ResidualStackingFit",
     "WdmTrialParameters",
+    "aghq_binary_intercept_marginal_logp_numpy",
     "audit_gauss_hermite_accuracy",
     "build_agent_midas_model",
     "build_categorical_outcome_midas_model",
@@ -101,6 +104,7 @@ __all__ = [
     "predict_gh_binary_posterior_probs",
     "predict_multi_context_pairwise_draws",
     "predict_ordinal_midas_probs",
+    "sample_aghq_binary_group_intercepts_posterior",
     "sample_gaussian_group_intercepts_posterior",
     "summarize_agent_posteriors",
     "wiener_fpt_logpdf",

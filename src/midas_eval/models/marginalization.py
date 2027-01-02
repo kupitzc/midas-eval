@@ -262,11 +262,15 @@ def gaussian_intercept_marginal_logp_pytensor(
     cell_sum_z: np.ndarray | None = None,
     include_log_jacobian: bool = False,
     use_fast_numba: bool = False,
+    already_sorted: bool = False,
+    force_permuted: bool = False,
 ):
     """Exact PyTensor Sherman-Morrison marginal log-likelihood for ``b_g ~ N(0, sigma_b^2)``.
 
-    Uses the zero-allocation fused Numba Op (``fast_sherman_morrison_logp``) by default when
-    ``numba`` is available, with an algebraically identical pure-PyTensor fallback.
+    Set ``use_fast_numba=True`` to dispatch to the zero-allocation fused ``nogil=True``
+    Numba Op (``fast_sherman_morrison_logp``); set ``already_sorted=True`` when rows are
+    pre-sorted in non-decreasing ``group_idx`` order to eliminate inner-loop ``perm[p]``
+    gather/scatter indirection.
     """
     import pytensor.tensor as pt
 
@@ -296,6 +300,8 @@ def gaussian_intercept_marginal_logp_pytensor(
                 cell_n=w_arr,
                 cell_sse=sse_arr,
                 jacobian_offset=jac_offset,
+                already_sorted=already_sorted,
+                force_permuted=force_permuted,
             )
         except ImportError:
             pass
@@ -464,6 +470,228 @@ def gh_binary_intercept_marginal_logp_numpy(
     return float(np.sum(log_marg)), gh_ess
 
 
+def aghq_binary_intercept_marginal_logp_numpy(
+    y_obs: np.ndarray,
+    eta_obs: np.ndarray,
+    group_idx: np.ndarray,
+    n_groups: int,
+    sigma_b: float,
+    *,
+    n_nodes: int = 31,
+    n_trials: np.ndarray | None = None,
+) -> tuple[float, np.ndarray]:
+    """Mode-centered Adaptive Gauss-Hermite (AGHQ) marginal log-likelihood for binary/binomial intercepts.
+
+    Centers and scales each group's quadrature nodes at its exact 1D conditional posterior
+    mode ``u_hat_g`` and local curvature ``s_tilde_g = (1 + sigma_b^2 * sum w_i)^(-1/2)``,
+    avoiding prior-centered GH peak collapse on dense or high-dispersion groups.
+    Returns ``(total_logp, aghq_ess_per_active_group)``.
+    """
+    y = np.asarray(y_obs, dtype=np.float64)
+    eta = np.asarray(eta_obs, dtype=np.float64)
+    g = np.asarray(group_idx, dtype=np.int64)
+    if y.shape != eta.shape or y.shape != g.shape or y.ndim != 1:
+        raise ValueError("y_obs, eta_obs, and group_idx must be 1D arrays of matching length.")
+    if len(y) == 0:
+        return 0.0, np.zeros(0, dtype=np.float64)
+    if not np.isfinite(sigma_b) or sigma_b < 0.0:
+        raise ValueError(f"sigma_b must be finite and >= 0; got {sigma_b}.")
+
+    n_arr = np.ones_like(y) if n_trials is None else np.asarray(n_trials, dtype=np.float64)
+    const_sum = 0.0 if n_trials is None else float(np.sum(_binomial_log_comb(n_arr, y)))
+    v_nodes, log_w = gauss_hermite_standard_normal_rule(n_nodes)
+    c_tilde = log_w + 0.5 * v_nodes * v_nodes
+
+    perm = np.argsort(g, kind="mergesort").astype(np.int64)
+    g_s = g[perm]
+    y_s = y[perm]
+    n_s = n_arr[perm]
+    eta_s = eta[perm]
+    counts = np.bincount(g_s, minlength=n_groups)
+    active_counts = counts[counts > 0].astype(np.int64)
+    group_ptr = np.empty(len(active_counts) + 1, dtype=np.int64)
+    group_ptr[0] = 0
+    np.cumsum(active_counts, out=group_ptr[1:])
+
+    n_active = len(active_counts)
+    aghq_ess = np.empty(n_active, dtype=np.float64)
+    total_lp = const_sum
+    sig2 = sigma_b * sigma_b
+
+    for a in range(n_active):
+        start, end = int(group_ptr[a]), int(group_ptr[a + 1])
+        y_g = y_s[start:end]
+        n_g = n_s[start:end]
+        eta_g = eta_s[start:end]
+
+        if sigma_b == 0.0:
+            u_hat = 0.0
+            s_tilde = 1.0
+        else:
+            u_lo = -sigma_b * float(np.sum(np.maximum(n_g - y_g, 0.0))) - 1.0
+            u_hi = sigma_b * float(np.sum(np.maximum(y_g, 0.0))) + 1.0
+            u = 0.0
+            for _ in range(80):
+                p = special.expit(eta_g + sigma_b * u)
+                g1 = sigma_b * float(np.sum(y_g - n_g * p)) - u
+                h = 1.0 + sig2 * float(np.sum(n_g * p * (1.0 - p)))
+                if g1 > 0.0:
+                    u_lo = u
+                else:
+                    u_hi = u
+                step = g1 / h
+                u_cand = u + step
+                tol = 1e-13 * (1.0 + abs(u))
+                if abs(step) <= tol or (u_hi - u_lo) <= tol:
+                    if u_lo < u_cand < u_hi:
+                        u = u_cand
+                    break
+                u = u_cand if (u_lo < u_cand < u_hi) else 0.5 * (u_lo + u_hi)
+            u_hat = u
+            p0 = special.expit(eta_g + sigma_b * u_hat)
+            s_tilde = float(1.0 / np.sqrt(1.0 + sig2 * float(np.sum(n_g * p0 * (1.0 - p0)))))
+
+        u_prime = u_hat + s_tilde * v_nodes
+        z_pk = eta_g[:, None] + (sigma_b * u_prime)[None, :]
+        ll_pk = np.where(
+            z_pk >= 0.0,
+            (y_g - n_g)[:, None] * z_pk - n_g[:, None] * np.log1p(np.exp(-np.maximum(z_pk, 0.0))),
+            y_g[:, None] * z_pk - n_g[:, None] * np.log1p(np.exp(np.minimum(z_pk, 0.0))),
+        )
+        log_joint = c_tilde + np.sum(ll_pk, axis=0) - 0.5 * u_prime * u_prime
+        log_z = float(special.logsumexp(log_joint))
+        total_lp += float(np.log(s_tilde)) + log_z
+        pi = np.exp(log_joint - log_z)
+        aghq_ess[a] = float(1.0 / np.sum(pi * pi))
+
+    return float(total_lp), aghq_ess
+
+
+def sample_aghq_binary_group_intercepts_posterior(
+    y_obs: np.ndarray,
+    eta_draws: np.ndarray,
+    group_idx: np.ndarray,
+    n_groups: int,
+    sigma_b_draws: np.ndarray,
+    *,
+    n_trials: np.ndarray | None = None,
+    n_nodes: int = 31,
+    seed: int = 20261207,
+) -> dict[str, np.ndarray]:
+    """Recover conditional posterior means, variances, and draws of marginalized binary intercepts via AGHQ.
+
+    For every posterior draw ``s = 0..S-1`` and group ``g = 0..n_groups-1``, evaluates the
+    exact mode-centered AGHQ conditional posterior ``p(b_g | y_g, eta^{(s)}, sigma_b^{(s)})``
+    and draws ``b_draws[s, g]`` via inverse-CDF sampling (unseen groups with zero
+    observations recover exact prior draws ``Normal(0, sigma_b^2)``).
+    """
+    y_arr = np.asarray(y_obs, dtype=np.float64)
+    eta_d = np.asarray(eta_draws, dtype=np.float64)
+    g_arr = np.asarray(group_idx, dtype=np.int64)
+    sb_d = np.asarray(sigma_b_draws, dtype=np.float64)
+    if eta_d.ndim != 2 or eta_d.shape[1] != len(y_arr):
+        raise ValueError(f"eta_draws must have shape (S, {len(y_arr)}); got {eta_d.shape}.")
+    n_draws = eta_d.shape[0]
+    if sb_d.shape != (n_draws,):
+        raise ValueError(f"sigma_b_draws must have shape ({n_draws},); got {sb_d.shape}.")
+    n_arr = np.ones_like(y_arr) if n_trials is None else np.asarray(n_trials, dtype=np.float64)
+
+    v_nodes, log_w = gauss_hermite_standard_normal_rule(n_nodes)
+    c_tilde = np.ascontiguousarray(log_w + 0.5 * v_nodes * v_nodes, dtype=np.float64)
+    v_nodes = np.ascontiguousarray(v_nodes, dtype=np.float64)
+
+    perm = np.argsort(g_arr, kind="mergesort").astype(np.int64)
+    g_s = g_arr[perm]
+    counts = np.bincount(g_s, minlength=n_groups)
+    active_group_ids = np.flatnonzero(counts > 0).astype(np.int64)
+    active_counts = counts[active_group_ids].astype(np.int64)
+    group_ptr = np.empty(len(active_counts) + 1, dtype=np.int64)
+    group_ptr[0] = 0
+    np.cumsum(active_counts, out=group_ptr[1:])
+
+    rng = np.random.default_rng(seed)
+    u_rand = np.ascontiguousarray(rng.random((n_draws, n_groups)), dtype=np.float64)
+    prior_z = np.ascontiguousarray(rng.standard_normal((n_draws, n_groups)), dtype=np.float64)
+
+    eta_sorted = np.ascontiguousarray(eta_d[:, perm], dtype=np.float64)
+    y_sorted = np.ascontiguousarray(y_arr[perm], dtype=np.float64)
+    n_sorted = np.ascontiguousarray(n_arr[perm], dtype=np.float64)
+
+    try:
+        from midas_eval.models.fast_marginal_op import _aghq_sample_group_intercepts_numba
+
+        post_mean, post_var, b_draws = _aghq_sample_group_intercepts_numba(
+            eta_sorted,
+            np.ascontiguousarray(sb_d, dtype=np.float64),
+            y_sorted,
+            n_sorted,
+            group_ptr,
+            active_group_ids,
+            v_nodes,
+            c_tilde,
+            u_rand,
+            prior_z,
+            int(n_groups),
+        )
+    except ImportError:
+        post_mean = np.zeros((n_draws, n_groups), dtype=np.float64)
+        post_var = np.broadcast_to((sb_d * sb_d)[:, None], (n_draws, n_groups)).copy()
+        b_draws = sb_d[:, None] * prior_z
+        for s in range(n_draws):
+            sb = float(sb_d[s])
+            sig2 = sb * sb
+            for a, gid in enumerate(active_group_ids):
+                start, end = int(group_ptr[a]), int(group_ptr[a + 1])
+                if sb <= 0.0:
+                    post_mean[s, gid] = 0.0
+                    post_var[s, gid] = 0.0
+                    b_draws[s, gid] = 0.0
+                    continue
+                y_g = y_sorted[start:end]
+                n_g = n_sorted[start:end]
+                eta_g = eta_sorted[s, start:end]
+                u_lo = -sb * float(np.sum(np.maximum(n_g - y_g, 0.0))) - 1.0
+                u_hi = sb * float(np.sum(np.maximum(y_g, 0.0))) + 1.0
+                u = 0.0
+                for _ in range(80):
+                    p = special.expit(eta_g + sb * u)
+                    g1 = sb * float(np.sum(y_g - n_g * p)) - u
+                    h = 1.0 + sig2 * float(np.sum(n_g * p * (1.0 - p)))
+                    if g1 > 0.0:
+                        u_lo = u
+                    else:
+                        u_hi = u
+                    step = g1 / h
+                    u_cand = u + step
+                    tol = 1e-13 * (1.0 + abs(u))
+                    if abs(step) <= tol or (u_hi - u_lo) <= tol:
+                        if u_lo < u_cand < u_hi:
+                            u = u_cand
+                        break
+                    u = u_cand if (u_lo < u_cand < u_hi) else 0.5 * (u_lo + u_hi)
+                p0 = special.expit(eta_g + sb * u)
+                s_tilde = float(1.0 / np.sqrt(1.0 + sig2 * float(np.sum(n_g * p0 * (1.0 - p0)))))
+                u_prime = u + s_tilde * v_nodes
+                b_nodes = sb * u_prime
+                z_pk = eta_g[:, None] + b_nodes[None, :]
+                ll_pk = y_g[:, None] * z_pk - n_g[:, None] * np.logaddexp(0.0, z_pk)
+                log_joint = c_tilde + np.sum(ll_pk, axis=0) - 0.5 * u_prime * u_prime
+                pi = np.exp(log_joint - special.logsumexp(log_joint))
+                mean_g = float(np.sum(pi * b_nodes))
+                post_mean[s, gid] = mean_g
+                post_var[s, gid] = float(np.sum(pi * (b_nodes - mean_g) ** 2))
+                cdf = np.cumsum(pi)
+                idx_k = int(np.searchsorted(cdf, u_rand[s, gid], side="left"))
+                b_draws[s, gid] = float(b_nodes[min(idx_k, len(b_nodes) - 1)])
+
+    return {
+        "post_mean": post_mean,
+        "post_var": post_var,
+        "b_draws": b_draws,
+        "n_per_group": counts.astype(np.float64),
+    }
+
+
 def gh_binary_intercept_marginal_logp_pytensor(
     y_obs: np.ndarray,
     eta_obs,
@@ -474,11 +702,18 @@ def gh_binary_intercept_marginal_logp_pytensor(
     n_nodes: int = 31,
     n_trials: np.ndarray | None = None,
     use_fast_numba: bool = False,
+    already_sorted: bool = False,
+    force_permuted: bool = False,
+    adaptive: bool = False,
 ):
-    """PyTensor Gauss-Hermite marginal log-likelihood for Bernoulli/Binomial ``b_g ~ N(0, sigma_b^2)``.
+    """PyTensor Gauss-Hermite (or Adaptive GH) marginal log-likelihood for Bernoulli/Binomial ``b_g ~ N(0, sigma_b^2)``.
 
-    Uses the zero-allocation fused Numba Op (``fast_gh_binary_marginal_logp``) by default
-    when ``numba`` is available, with an algebraically identical pure-PyTensor fallback.
+    Set ``use_fast_numba=True`` to dispatch to the zero-allocation fused ``nogil=True``
+    Numba Op (``fast_gh_binary_marginal_logp``). Set ``already_sorted=True`` when rows are
+    pre-sorted in non-decreasing ``group_idx`` order to eliminate inner-loop ``perm[p]``
+    gather/scatter indirection. Set ``adaptive=True`` for mode-centered Adaptive GH (AGHQ)
+    with exact Implicit-Function-Theorem analytical gradients (recommended for dense or
+    high-dispersion groups where prior-centered GH loses accuracy).
     """
     import pytensor.tensor as pt
 
@@ -491,7 +726,7 @@ def gh_binary_intercept_marginal_logp_pytensor(
     const_sum = float(np.sum(log_const_arr))
     u_nodes, log_w = gauss_hermite_standard_normal_rule(n_nodes)
 
-    if use_fast_numba:
+    if use_fast_numba or adaptive:
         try:
             from midas_eval.models.fast_marginal_op import fast_gh_binary_marginal_logp
 
@@ -505,9 +740,15 @@ def gh_binary_intercept_marginal_logp_pytensor(
                 log_w=log_w,
                 n_trials=n_arr,
                 const_sum=const_sum,
+                already_sorted=already_sorted,
+                force_permuted=force_permuted,
+                adaptive=adaptive,
             )
         except ImportError:
-            pass
+            if adaptive:
+                raise RuntimeError(
+                    "adaptive=True requires the optional `bayes` dependency `numba`."
+                ) from None
 
     active_ids = np.flatnonzero(np.bincount(g_raw, minlength=n_groups) > 0)
     remap = np.full(n_groups, -1, dtype=np.int64)

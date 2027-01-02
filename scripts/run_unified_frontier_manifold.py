@@ -40,6 +40,7 @@ from midas_eval.design import audit_design_overlap
 from midas_eval.models.unified_manifold import (
     build_unified_manifold_model,
     prepare_unified_manifold_data,
+    recover_swe_issue_intercept_draws,
     summarize_unified_manifold,
 )
 from midas_eval.schema import fetch_metr_runs_jsonl, load_metr_runs_jsonl
@@ -263,7 +264,7 @@ def evaluate_heldout_raw_submissions(idata_val, uni_val, swe_heldout_df: pd.Data
     theta_swe_raw_d = l10[:, None] * z_m_d[:, :, 0] + l11[:, None] * z_m_d[:, :, 1]
     beta_s_d = post["beta_swe_scaffold"].values.reshape(-1, len(uni_val.swe_scaffolds))[idx_sub]
     u_r_d = post["u_swe_repo"].values.reshape(-1, len(uni_val.swe_repos))[idx_sub]
-    v_j_d = post["v_swe_issue"].values.reshape(-1, len(uni_val.swe_issues))[idx_sub]
+    v_j_d = recover_swe_issue_intercept_draws(idata_val, uni_val, idx_sub=idx_sub)
 
     m_map = {k: i for i, k in enumerate(uni_val.models)}
     s_map = {k: i for i, k in enumerate(uni_val.swe_scaffolds)}

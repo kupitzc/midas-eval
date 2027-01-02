@@ -97,10 +97,31 @@ def prepare_unified_manifold_data(
     )
 
 
-def build_unified_manifold_model(data: UnifiedManifoldData, *, lkj_eta: float = 1.5):
-    """Build the PyMC 6 coupled METR x SWE-bench Unified Capability Manifold model."""
+def build_unified_manifold_model(
+    data: UnifiedManifoldData,
+    *,
+    lkj_eta: float = 1.5,
+    marginalize_task_issue_intercepts: bool = False,
+    gh_n_nodes: int = 63,
+    gh_adaptive: bool = True,
+):
+    """Build the PyMC 6 coupled METR x SWE-bench Unified Capability Manifold model.
+
+    Defaults to ``marginalize_task_issue_intercepts=False`` (explicit non-centered
+    per-task/per-issue random intercepts), which preserves fast wall-clock sampling
+    on well-conditioned datasets where explicit NUTS mixes with zero divergences.
+    Set ``marginalize_task_issue_intercepts=True`` (opt-in) to integrate out the
+    conditionally independent scalar random intercepts ``metr_task`` and ``swe_issue``
+    via the write-time contiguous fused ``nogil=True`` Numba Gauss-Hermite Op
+    (``gh_binary_intercept_marginal_logp_pytensor`` with ``already_sorted=True`` and
+    mode-centered ``adaptive=gh_adaptive``), leaving only the low-cardinality coupled
+    LKJ ``(theta_metr, theta_swe)`` manifold and scaffold/suite/family/repo parameters
+    in HMC geometry for funnel / high-``R-hat`` recovery (identical priors and likelihood).
+    """
     import pymc as pm
     import pytensor.tensor as pt
+
+    from midas_eval.models.marginalization import gh_binary_intercept_marginal_logp_pytensor
 
     m_map = {k: i for i, k in enumerate(data.models)}
 
@@ -123,6 +144,17 @@ def build_unified_manifold_model(data: UnifiedManifoldData, *, lkj_eta: float = 
         .groupby(["m", "e", "f", "t"], sort=False, as_index=False)
         .agg(h=("h", "first"), n=("y", "size"), k=("y", "sum"))
     )
+    if marginalize_task_issue_intercepts:
+        # Write-time active-group contiguous sorting eliminates perm[p] indirection inside Numba
+        metr_cells = metr_cells.sort_values("t", kind="mergesort").reset_index(drop=True)
+
+    metr_m = metr_cells["m"].to_numpy(dtype=int)
+    metr_e = metr_cells["e"].to_numpy(dtype=int)
+    metr_f = metr_cells["f"].to_numpy(dtype=int)
+    metr_t = metr_cells["t"].to_numpy(dtype=np.int64)
+    metr_h = metr_cells["h"].to_numpy(dtype=float)
+    metr_n = metr_cells["n"].to_numpy(dtype=int)
+    metr_k = metr_cells["k"].to_numpy(dtype=int)
 
     # --- SWE-bench Verified indices ---
     sc_map = {k: i for i, k in enumerate(data.swe_scaffolds)}
@@ -132,8 +164,15 @@ def build_unified_manifold_model(data: UnifiedManifoldData, *, lkj_eta: float = 
     swe_m = data.swe_df["model"].map(m_map).to_numpy(dtype=int)
     swe_s = data.swe_df["scaffold"].map(sc_map).to_numpy(dtype=int)
     swe_r = data.swe_df["task_family"].map(sr_map).to_numpy(dtype=int)
-    swe_j = data.swe_df["task_id"].map(sj_map).to_numpy(dtype=int)
+    swe_j = data.swe_df["task_id"].map(sj_map).to_numpy(dtype=np.int64)
     swe_y = _validate_binary_column(data.swe_df, "score_binarized", "SWE-bench")
+    if marginalize_task_issue_intercepts:
+        swe_perm = np.argsort(swe_j, kind="mergesort")
+        swe_m = np.ascontiguousarray(swe_m[swe_perm])
+        swe_s = np.ascontiguousarray(swe_s[swe_perm])
+        swe_r = np.ascontiguousarray(swe_r[swe_perm])
+        swe_j = np.ascontiguousarray(swe_j[swe_perm])
+        swe_y = np.ascontiguousarray(swe_y[swe_perm])
 
     coords = {
         "model": list(data.models),
@@ -184,23 +223,39 @@ def build_unified_manifold_model(data: UnifiedManifoldData, *, lkj_eta: float = 
         u_mf = z_mf * sigma_mf
 
         sigma_mt = pm.HalfNormal("sigma_metr_task", sigma=1.5)
-        z_mt = pm.Normal("z_metr_task", mu=0.0, sigma=1.0, dims="metr_task")
-        v_mt = z_mt * sigma_mt
-
-        eta_metr = (
+        eta_metr_fixed = (
             mu_metr
-            + theta_metr_raw[metr_cells["m"].to_numpy(dtype=int)]
-            - slope_metr[metr_cells["m"].to_numpy(dtype=int)] * metr_cells["h"].to_numpy(dtype=float)
-            + alpha_suite[metr_cells["e"].to_numpy(dtype=int)]
-            + u_mf[metr_cells["f"].to_numpy(dtype=int)]
-            + v_mt[metr_cells["t"].to_numpy(dtype=int)]
+            + theta_metr_raw[metr_m]
+            - slope_metr[metr_m] * metr_h
+            + alpha_suite[metr_e]
+            + u_mf[metr_f]
         )
-        pm.Binomial(
-            "y_metr_obs",
-            n=metr_cells["n"].to_numpy(dtype=int),
-            p=pm.math.sigmoid(eta_metr),
-            observed=metr_cells["k"].to_numpy(dtype=int),
-        )
+        if marginalize_task_issue_intercepts:
+            pm.Potential(
+                "y_metr_obs",
+                gh_binary_intercept_marginal_logp_pytensor(
+                    y_obs=metr_k.astype(np.float64),
+                    eta_obs=eta_metr_fixed,
+                    group_idx=metr_t,
+                    n_groups=len(data.metr_tasks),
+                    sigma_b=sigma_mt,
+                    n_nodes=gh_n_nodes,
+                    n_trials=metr_n.astype(np.float64),
+                    use_fast_numba=True,
+                    already_sorted=True,
+                    adaptive=gh_adaptive,
+                ),
+            )
+        else:
+            z_mt = pm.Normal("z_metr_task", mu=0.0, sigma=1.0, dims="metr_task")
+            v_mt = z_mt * sigma_mt
+            eta_metr = eta_metr_fixed + v_mt[metr_t]
+            pm.Binomial(
+                "y_metr_obs",
+                n=metr_n,
+                p=pm.math.sigmoid(eta_metr),
+                observed=metr_k,
+            )
 
         # Posterior 50% time horizon (works for BOTH observed AND single-benchmark imputed models!)
         log2_h50 = data.metr_log2_mean + (mu_metr + theta_metr_raw) / slope_metr
@@ -215,13 +270,85 @@ def build_unified_manifold_model(data: UnifiedManifoldData, *, lkj_eta: float = 
         u_sr = pm.Deterministic("u_swe_repo", z_sr * sigma_sr, dims="swe_repo")
 
         sigma_sj = pm.HalfNormal("sigma_swe_issue", sigma=2.5)
-        z_sj = pm.Normal("z_swe_issue", mu=0.0, sigma=1.0, dims="swe_issue")
-        v_sj = pm.Deterministic("v_swe_issue", z_sj * sigma_sj, dims="swe_issue")
-
-        eta_swe = mu_swe + theta_swe_raw[swe_m] + beta_scaf[swe_s] + u_sr[swe_r] + v_sj[swe_j]
-        pm.Bernoulli("y_swe_obs", p=pm.math.sigmoid(eta_swe), observed=swe_y)
+        eta_swe_fixed = mu_swe + theta_swe_raw[swe_m] + beta_scaf[swe_s] + u_sr[swe_r]
+        if marginalize_task_issue_intercepts:
+            pm.Potential(
+                "y_swe_obs",
+                gh_binary_intercept_marginal_logp_pytensor(
+                    y_obs=swe_y.astype(np.float64),
+                    eta_obs=eta_swe_fixed,
+                    group_idx=swe_j,
+                    n_groups=len(data.swe_issues),
+                    sigma_b=sigma_sj,
+                    n_nodes=gh_n_nodes,
+                    n_trials=None,
+                    use_fast_numba=True,
+                    already_sorted=True,
+                    adaptive=gh_adaptive,
+                ),
+            )
+        else:
+            z_sj = pm.Normal("z_swe_issue", mu=0.0, sigma=1.0, dims="swe_issue")
+            v_sj = pm.Deterministic("v_swe_issue", z_sj * sigma_sj, dims="swe_issue")
+            eta_swe = eta_swe_fixed + v_sj[swe_j]
+            pm.Bernoulli("y_swe_obs", p=pm.math.sigmoid(eta_swe), observed=swe_y)
 
     return model
+
+
+def recover_swe_issue_intercept_draws(
+    idata,
+    data: UnifiedManifoldData,
+    *,
+    idx_sub: np.ndarray | None = None,
+    n_nodes: int = 31,
+    seed: int = 20261207,
+) -> np.ndarray:
+    """Return ``(S, n_swe_issues)`` posterior draws of ``v_swe_issue`` (explicit or AGHQ-recovered)."""
+    from midas_eval.models.marginalization import sample_aghq_binary_group_intercepts_posterior
+
+    post = idata.posterior
+    mu_swe_d = post["mu_swe"].values.reshape(-1)
+    if idx_sub is None:
+        idx_sub = np.arange(len(mu_swe_d), dtype=int)
+    if "v_swe_issue" in post:
+        return post["v_swe_issue"].values.reshape(-1, len(data.swe_issues))[idx_sub]
+
+    z_m_d = post["z_manifold"].values.reshape(-1, len(data.models), 2)[idx_sub]
+    chol_packed = post["manifold_chol"].values.reshape(-1, 3)[idx_sub]
+    l10, l11 = chol_packed[:, 1], chol_packed[:, 2]
+    theta_swe_raw_d = l10[:, None] * z_m_d[:, :, 0] + l11[:, None] * z_m_d[:, :, 1]
+    beta_s_d = post["beta_swe_scaffold"].values.reshape(-1, len(data.swe_scaffolds))[idx_sub]
+    u_sr_d = post["u_swe_repo"].values.reshape(-1, len(data.swe_repos))[idx_sub]
+    sigma_sj_d = post["sigma_swe_issue"].values.reshape(-1)[idx_sub]
+
+    m_map = {k: i for i, k in enumerate(data.models)}
+    sc_map = {k: i for i, k in enumerate(data.swe_scaffolds)}
+    sr_map = {k: i for i, k in enumerate(data.swe_repos)}
+    sj_map = {k: i for i, k in enumerate(data.swe_issues)}
+
+    swe_m = data.swe_df["model"].map(m_map).to_numpy(dtype=int)
+    swe_s = data.swe_df["scaffold"].map(sc_map).to_numpy(dtype=int)
+    swe_r = data.swe_df["task_family"].map(sr_map).to_numpy(dtype=int)
+    swe_j = data.swe_df["task_id"].map(sj_map).to_numpy(dtype=np.int64)
+    swe_y = _validate_binary_column(data.swe_df, "score_binarized", "SWE-bench").astype(np.float64)
+
+    eta_swe_draws = (
+        mu_swe_d[idx_sub, None]
+        + theta_swe_raw_d[:, swe_m]
+        + beta_s_d[:, swe_s]
+        + u_sr_d[:, swe_r]
+    )
+    rec = sample_aghq_binary_group_intercepts_posterior(
+        y_obs=swe_y,
+        eta_draws=eta_swe_draws,
+        group_idx=swe_j,
+        n_groups=len(data.swe_issues),
+        sigma_b_draws=sigma_sj_d,
+        n_nodes=n_nodes,
+        seed=seed,
+    )
+    return rec["b_draws"]
 
 
 def summarize_unified_manifold(idata, data: UnifiedManifoldData) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, float]]:
@@ -252,7 +379,7 @@ def summarize_unified_manifold(idata, data: UnifiedManifoldData) -> tuple[pd.Dat
     # Subsample 400 draws for exact issue-averaged counterfactual SWE-bench resolve rate
     idx_sub = np.linspace(0, len(mu_swe_d) - 1, min(400, len(mu_swe_d)), dtype=int)
     u_sr_d = post["u_swe_repo"].values.reshape(-1, len(data.swe_repos))[idx_sub]
-    v_sj_d = post["v_swe_issue"].values.reshape(-1, len(data.swe_issues))[idx_sub]
+    v_sj_d = recover_swe_issue_intercept_draws(idata, data, idx_sub=idx_sub)
     sr_map = {k: i for i, k in enumerate(data.swe_repos)}
     issue_repo = data.swe_df.groupby("task_id", sort=True)["task_family"].first().map(sr_map).to_numpy(dtype=int)
     issue_offset = u_sr_d[:, issue_repo] + v_sj_d
